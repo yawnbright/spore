@@ -1,6 +1,7 @@
 mod commands;
 mod db;
 mod models;
+mod repository;
 mod services;
 
 use db::DbConn;
@@ -41,6 +42,8 @@ pub fn run() {
             commands::model::load_preset_models,
             // Chat
             commands::chat::stream_chat,
+            // Attachment
+            commands::attachment::save_attachment,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -101,7 +104,7 @@ fn handle_agent_request(
                     .unwrap();
             }
         };
-        match crate::db::queries::get_agent(&conn, agent_id) {
+        match crate::repository::agent_repo::get_agent(&conn, agent_id) {
             Ok(agent) => PathBuf::from(&agent.agent_dir),
             Err(_) => {
                 return http::Response::builder()

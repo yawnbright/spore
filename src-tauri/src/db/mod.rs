@@ -1,4 +1,3 @@
-pub mod queries;
 pub mod schema;
 
 use rusqlite::Connection;

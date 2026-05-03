@@ -1,12 +1,12 @@
-use crate::db::queries;
 use crate::db::DbConn;
 use crate::models::{ModelProvider, PresetProviderConfig};
+use crate::repository::model_repo;
 use tauri::State;
 
 #[tauri::command]
 pub fn get_model_providers(db: State<'_, DbConn>) -> Result<Vec<ModelProvider>, String> {
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-    queries::get_model_providers(&conn)
+    model_repo::get_model_providers(&conn)
 }
 
 #[tauri::command]
@@ -18,7 +18,7 @@ pub fn add_custom_provider(
     api_key: Option<String>,
 ) -> Result<ModelProvider, String> {
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-    queries::add_custom_provider(&conn, &provider_name, &base_url, &api_type, api_key.as_deref())
+    model_repo::add_custom_provider(&conn, &provider_name, &base_url, &api_type, api_key.as_deref())
 }
 
 #[tauri::command]
@@ -28,13 +28,13 @@ pub fn update_provider_api_key(
     api_key: String,
 ) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-    queries::update_provider_api_key(&conn, &provider_id, &api_key)
+    model_repo::update_provider_api_key(&conn, &provider_id, &api_key)
 }
 
 #[tauri::command]
 pub fn delete_provider(db: State<'_, DbConn>, id: String) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-    queries::delete_provider(&conn, &id)
+    model_repo::delete_provider(&conn, &id)
 }
 
 #[tauri::command]
@@ -45,7 +45,7 @@ pub fn load_preset_models(db: State<'_, DbConn>, json_content: String) -> Result
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
 
     for preset in &presets {
-        let provider_id = queries::upsert_preset_provider(
+        let provider_id = model_repo::upsert_preset_provider(
             &conn,
             &preset.provider_name,
             &preset.base_url,
@@ -57,7 +57,7 @@ pub fn load_preset_models(db: State<'_, DbConn>, json_content: String) -> Result
                 .capabilities
                 .as_ref()
                 .map(|c| serde_json::to_string(c).unwrap_or_default());
-            queries::upsert_preset_model(&conn, &provider_id, &model.name, capabilities.as_deref())?;
+            model_repo::upsert_preset_model(&conn, &provider_id, &model.name, capabilities.as_deref())?;
         }
     }
 

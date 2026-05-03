@@ -40,8 +40,8 @@ function scrollToBottom() {
   });
 }
 
-async function handleSend(content: string) {
-  if (!content.trim() || isStreaming.value) return;
+async function handleSend(content: string, files: File[]) {
+  if ((!content.trim() && files.length === 0) || isStreaming.value) return;
 
   try {
     // Save user message
@@ -53,11 +53,34 @@ async function handleSend(content: string) {
     messages.value.push(userMsg);
     scrollToBottom();
 
+    // Save attachments
+    const attachmentIds: string[] = [];
+    for (const file of files) {
+      const arrayBuffer = await file.arrayBuffer();
+      const data = Array.from(new Uint8Array(arrayBuffer));
+      const att = await invoke<{ id: string }>("save_attachment", {
+        messageId: userMsg.id,
+        name: file.name,
+        data,
+        mimeType: file.type || "application/octet-stream",
+      });
+      attachmentIds.push(att.id);
+    }
+
+    // Reload user message to show attachments
+    if (attachmentIds.length > 0) {
+      await loadMessages();
+    }
+
     // Start streaming
     isStreaming.value = true;
     streamingContent.value = "";
 
-    await invoke("stream_chat", { sessionId: props.sessionId, content });
+    await invoke("stream_chat", {
+      sessionId: props.sessionId,
+      content,
+      attachmentIds,
+    });
   } catch (e) {
     console.error("Failed to send message:", e);
     isStreaming.value = false;
@@ -79,6 +102,7 @@ async function setupListeners() {
         session_id: props.sessionId,
         role: "assistant",
         content: event.payload.content,
+        attachments: [],
         created_at: new Date().toISOString(),
       };
       messages.value.push(assistantMsg);
@@ -121,6 +145,7 @@ onUnmounted(() => {
           session_id: sessionId,
           role: 'assistant',
           content: streamingContent,
+          attachments: [],
           created_at: new Date().toISOString(),
         }"
         :streaming="true"

@@ -31,11 +31,22 @@ export interface Session {
   updated_at: string;
 }
 
+export interface Attachment {
+  id: string;
+  message_id: string;
+  name: string;
+  file_path: string;
+  mime_type: string;
+  size: number;
+  created_at: string;
+}
+
 export interface Message {
   id: string;
   session_id: string;
   role: "user" | "assistant" | "system";
   content: string;
+  attachments: Attachment[];
   created_at: string;
 }
 

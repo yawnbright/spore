@@ -1,6 +1,6 @@
-use crate::db::queries;
 use crate::db::DbConn;
 use crate::models::Agent;
+use crate::repository::agent_repo;
 use crate::services::agent_loader;
 use tauri::{Manager, State};
 use std::fs;
@@ -8,13 +8,13 @@ use std::fs;
 #[tauri::command]
 pub fn get_agents(db: State<'_, DbConn>) -> Result<Vec<Agent>, String> {
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-    queries::get_agents(&conn)
+    agent_repo::get_agents(&conn)
 }
 
 #[tauri::command]
 pub fn get_agent(db: State<'_, DbConn>, id: String) -> Result<Agent, String> {
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-    queries::get_agent(&conn, &id)
+    agent_repo::get_agent(&conn, &id)
 }
 
 #[tauri::command]
@@ -25,7 +25,6 @@ pub fn import_agent(app: tauri::AppHandle, db: State<'_, DbConn>, dir_path: Stri
         .map_err(|e| format!("获取数据目录失败: {}", e))?
         .join("agents");
 
-    // Ensure the agents directory exists
     fs::create_dir_all(&agents_dir)
         .map_err(|e| format!("创建 agents 目录失败: {}", e))?;
 
@@ -33,7 +32,7 @@ pub fn import_agent(app: tauri::AppHandle, db: State<'_, DbConn>, dir_path: Stri
     let agent = agent_loader::import_agent(&dir_path, &workspace_base)?;
 
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-    queries::upsert_agent(&conn, &agent)?;
+    agent_repo::upsert_agent(&conn, &agent)?;
 
     Ok(agent)
 }
@@ -48,7 +47,7 @@ pub fn update_agent(
     model_name: Option<String>,
 ) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-    queries::update_agent(
+    agent_repo::update_agent(
         &conn,
         &id,
         nickname.as_deref(),
@@ -60,19 +59,16 @@ pub fn update_agent(
 
 #[tauri::command]
 pub fn remove_agent(_app: tauri::AppHandle, db: State<'_, DbConn>, id: String) -> Result<(), String> {
-    // Get agent info before deleting (to know the workspace path)
     let agent = {
         let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-        queries::get_agent(&conn, &id)?
+        agent_repo::get_agent(&conn, &id)?
     };
 
-    // Delete from database (cascades sessions + messages)
     {
         let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-        queries::remove_agent(&conn, &id)?;
+        agent_repo::remove_agent(&conn, &id)?;
     }
 
-    // Delete workspace directory
     let workspace = std::path::Path::new(&agent.agent_dir);
     if workspace.exists() {
         fs::remove_dir_all(workspace)

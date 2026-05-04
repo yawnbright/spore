@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { AlertTriangleIcon, Trash2Icon, MessageCircleIcon, ChevronLeftIcon } from "lucide-vue-next";
+import { AlertTriangleIcon, Trash2Icon, MessageCircleIcon, ChevronLeftIcon, FolderIcon } from "lucide-vue-next";
 import { cn } from "@/lib/utils";
 import { useAgents } from "@/composables/useAgents";
 import { useModelProviders } from "@/composables/useModelProviders";
+import { useAppNavigation } from "@/composables/useAppNavigation";
 import ModelSettings from "../settings/ModelSettings.vue";
 import type { Agent } from "@/types";
 
@@ -19,6 +20,7 @@ const emit = defineEmits<{
 
 const { getAgent, updateAgent, deleteAgent } = useAgents();
 const { providers, loadProviders } = useModelProviders();
+const { navigateToWorkspace } = useAppNavigation();
 
 const agent = ref<Agent | null>(null);
 const editNickname = ref("");
@@ -233,6 +235,15 @@ onMounted(() => {
           >
             <MessageCircleIcon class="size-4" />
             开启对话
+          </button>
+
+          <!-- Open workspace button -->
+          <button
+            class="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-card py-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+            @click="navigateToWorkspace(agentId)"
+          >
+            <FolderIcon class="size-4" />
+            打开工作区
           </button>
 
           <!-- Delete agent -->

@@ -44,6 +44,13 @@ pub fn run() {
             commands::chat::stream_chat,
             // Attachment
             commands::attachment::save_attachment,
+            // Workspace
+            commands::workspace::list_workspace_files,
+            commands::workspace::read_workspace_file,
+            commands::workspace::write_workspace_file,
+            commands::workspace::create_workspace_item,
+            commands::workspace::delete_workspace_item,
+            commands::workspace::rename_workspace_item,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

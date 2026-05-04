@@ -1,4 +1,4 @@
-export type ViewMode = "chat" | "agentDetail" | "personalPage";
+export type ViewMode = "chat" | "agentDetail" | "personalPage" | "workspace";
 
 export type Role = "user" | "assistant" | "system";
 
@@ -82,6 +82,13 @@ export interface PresetModel {
 export interface ChatStreamPayload {
   session_id: string;
   delta: string;
+}
+
+export interface FileEntry {
+  name: string;
+  relative_path: string;
+  is_directory: boolean;
+  children: FileEntry[] | null;
 }
 
 export interface ChatStreamEndPayload {

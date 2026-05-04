@@ -5,3 +5,4 @@ pub mod message;
 pub mod model;
 pub mod session;
 pub mod user;
+pub mod workspace;

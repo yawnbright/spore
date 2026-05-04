@@ -8,6 +8,7 @@ interface AppNavigationContext {
   navigateToChat: (sessionId: string) => void;
   navigateToAgentDetail: (agentId: string) => void;
   navigateToPersonalPage: (agentId: string) => void;
+  navigateToWorkspace: (agentId: string) => void;
   navigateBack: () => void;
 }
 
@@ -36,6 +37,12 @@ export function provideAppNavigation() {
     currentView.value = "personalPage";
   }
 
+  function navigateToWorkspace(agentId: string) {
+    currentAgentId.value = agentId;
+    currentSessionId.value = null;
+    currentView.value = "workspace";
+  }
+
   function navigateBack() {
     currentView.value = "chat";
   }
@@ -47,6 +54,7 @@ export function provideAppNavigation() {
     navigateToChat,
     navigateToAgentDetail,
     navigateToPersonalPage,
+    navigateToWorkspace,
     navigateBack,
   };
 

@@ -4,12 +4,14 @@ import { useAppNavigation } from "@/composables/useAppNavigation";
 import ChatView from "../chat/ChatView.vue";
 import AgentDetail from "../agent/AgentDetail.vue";
 import PersonalPage from "../display/PersonalPage.vue";
+import WorkspaceView from "../workspace/WorkspaceView.vue";
 
 const {
   currentView,
   currentSessionId,
   currentAgentId,
   navigateToPersonalPage,
+  navigateToAgentDetail,
   navigateBack,
 } = useAppNavigation();
 
@@ -55,6 +57,11 @@ function onAgentDeleted() {
       "
       :agent-id="personalPageAgentId || currentAgentId!"
       @back="backToChat"
+    />
+    <WorkspaceView
+      v-else-if="currentView === 'workspace' && currentAgentId"
+      :agent-id="currentAgentId"
+      @back="navigateToAgentDetail(currentAgentId)"
     />
     <div
       v-else

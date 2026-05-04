@@ -123,7 +123,7 @@ pub async fn stream_chat(
         let api_key = provider.api_key.ok_or("No API key configured for this provider")?;
         let base_url = provider.base_url;
 
-        // Get system prompt from agent
+        // Build system prompt (base + agent-specific)
         let system_prompt = if let Some(agent_id) = &session.agent_id {
             let agent = agent_repo::get_agent(&conn, agent_id)?;
             let manifest_content = std::fs::read_to_string(&agent.manifest_path)
@@ -132,15 +132,13 @@ pub async fn stream_chat(
                 serde_json::from_str(&manifest_content)
                     .map_err(|e| format!("Failed to parse manifest: {}", e))?;
 
-            match crate::services::agent_loader::read_agent_prompt(
-                &agent.agent_dir,
+            crate::services::prompt_builder::build_system_prompt(
+                &app,
+                Some(&agent.agent_dir),
                 manifest.prompt.as_deref(),
-            ) {
-                Ok(Some(prompt)) => Some(prompt),
-                _ => None,
-            }
+            )?
         } else {
-            None
+            crate::services::prompt_builder::build_system_prompt(&app, None, None)?
         };
 
         // Get message history

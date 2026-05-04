@@ -28,6 +28,8 @@ const {
   saveFile,
   createFile,
   createDirectory,
+  deleteItem,
+  renameItem,
 } = useWorkspace();
 
 async function loadAgent() {
@@ -77,6 +79,8 @@ onMounted(() => {
           @select="selectFile"
           @create-file="createFile"
           @create-directory="createDirectory"
+          @rename-item="renameItem"
+          @delete-item="deleteItem"
         />
       </div>
 

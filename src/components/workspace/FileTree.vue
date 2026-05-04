@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { shallowRef, useTemplateRef, nextTick } from "vue";
-import { FolderOpenIcon, FilePlusIcon, FolderPlusIcon } from "lucide-vue-next";
+import { FolderOpenIcon, FilePlusIcon, FolderPlusIcon, PencilIcon, Trash2Icon } from "lucide-vue-next";
 import FileTreeItem from "./FileTreeItem.vue";
+import ContextMenu from "./ContextMenu.vue";
 import type { FileEntry } from "@/types";
 
 defineProps<{
@@ -13,11 +14,21 @@ const emit = defineEmits<{
   select: [path: string];
   "create-file": [name: string];
   "create-directory": [name: string];
+  "rename-item": [oldPath: string, newName: string];
+  "delete-item": [path: string];
 }>();
 
 const creating = shallowRef<"file" | "directory" | null>(null);
 const newName = shallowRef("");
 const inputRef = useTemplateRef<HTMLInputElement>("newItemInput");
+
+// Context menu state
+const menuVisible = shallowRef(false);
+const menuX = shallowRef(0);
+const menuY = shallowRef(0);
+
+// Rename state
+const renamingPath = shallowRef<string | null>(null);
 
 function startCreate(type: "file" | "directory") {
   creating.value = type;
@@ -42,6 +53,46 @@ function confirmCreate() {
 function cancelCreate() {
   creating.value = null;
   newName.value = "";
+}
+
+function handleContextmenu(entry: FileEntry, x: number, y: number) {
+  renamingPath.value = null;
+  menuX.value = x;
+  menuY.value = y;
+  menuVisible.value = true;
+  // Store target on the element dataset so menu actions know what to act on
+  menuTargetEntry = entry;
+}
+
+let menuTargetEntry: FileEntry | null = null;
+
+function closeMenu() {
+  menuVisible.value = false;
+}
+
+function handleRename() {
+  if (!menuTargetEntry) return;
+  renamingPath.value = menuTargetEntry.relative_path;
+  closeMenu();
+}
+
+function handleConfirmRename(_oldPath: string, newName: string) {
+  if (!renamingPath.value) return;
+  const oldPath = renamingPath.value;
+  const parentDir = oldPath.includes("/") ? oldPath.substring(0, oldPath.lastIndexOf("/")) : "";
+  const newPath = parentDir ? `${parentDir}/${newName}` : newName;
+  emit("rename-item", oldPath, newPath);
+  renamingPath.value = null;
+}
+
+function handleCancelRename() {
+  renamingPath.value = null;
+}
+
+function handleDelete() {
+  if (!menuTargetEntry) return;
+  emit("delete-item", menuTargetEntry.relative_path);
+  closeMenu();
 }
 </script>
 
@@ -90,8 +141,35 @@ function cancelCreate() {
         :entry="entry"
         :depth="0"
         :selected-path="selectedPath"
+        :renaming-path="renamingPath"
         @select="emit('select', $event)"
+        @contextmenu="handleContextmenu"
+        @confirm-rename="handleConfirmRename"
+        @cancel-rename="handleCancelRename"
       />
     </div>
+
+    <!-- Context menu -->
+    <ContextMenu
+      :visible="menuVisible"
+      :x="menuX"
+      :y="menuY"
+      @close="closeMenu"
+    >
+      <button
+        class="flex w-full items-center gap-2 px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-muted"
+        @click="handleRename"
+      >
+        <PencilIcon class="size-3.5" />
+        重命名
+      </button>
+      <button
+        class="flex w-full items-center gap-2 px-3 py-1.5 text-sm text-destructive transition-colors hover:bg-destructive/10"
+        @click="handleDelete"
+      >
+        <Trash2Icon class="size-3.5" />
+        删除
+      </button>
+    </ContextMenu>
   </div>
 </template>

@@ -26,6 +26,8 @@ const {
   selectFile,
   updateContent,
   saveFile,
+  createFile,
+  createDirectory,
 } = useWorkspace();
 
 async function loadAgent() {
@@ -73,6 +75,8 @@ onMounted(() => {
           :entries="fileTree"
           :selected-path="selectedPath"
           @select="selectFile"
+          @create-file="createFile"
+          @create-directory="createDirectory"
         />
       </div>
 

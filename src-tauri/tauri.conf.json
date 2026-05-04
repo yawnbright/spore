@@ -13,10 +13,10 @@
     "windows": [
       {
         "title": "Spore",
-        "width": 1200,
-        "height": 800,
-        "minWidth": 900,
-        "minHeight": 600
+        "width": 1050,
+        "height": 700,
+        "minWidth": 825,
+        "minHeight": 550
       }
     ],
     "security": {

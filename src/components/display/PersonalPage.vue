@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import type { Agent } from "../../types";
+import { ArrowLeftIcon, ExternalLinkIcon } from "lucide-vue-next";
+import type { Agent } from "@/types";
 
 const props = defineProps<{
   agentId: string;
@@ -19,8 +20,6 @@ async function loadAgent() {
   try {
     agent.value = await invoke("get_agent", { id: props.agentId });
     if (agent.value) {
-      // Use agent:// protocol — the Rust handler resolves the path from the DB
-      // URL format: agent://localhost/{agent_id}/{path}
       pageUrl.value = `agent://localhost/${props.agentId}/pages/index.html`;
       hasPages.value = true;
     }
@@ -33,31 +32,59 @@ onMounted(loadAgent);
 </script>
 
 <template>
-  <div class="flex flex-col h-full bg-white">
-    <!-- Back button (outside iframe, always visible) -->
-    <div class="flex items-center px-4 py-2 border-b border-gray-200">
+  <div class="flex h-full flex-col bg-background">
+    <!-- Header -->
+    <header class="flex items-center gap-3 border-b border-border bg-card px-6 py-3.5">
       <button
-        class="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+        class="flex size-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         @click="emit('back')"
       >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-        </svg>
-        返回会话
+        <ArrowLeftIcon class="size-5" />
       </button>
-      <span class="ml-3 text-sm text-gray-500">{{ agent?.nickname || agent?.name || "个性化展示" }}</span>
-    </div>
+      <div class="flex min-w-0 flex-1 items-center gap-3">
+        <div class="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <span class="text-sm font-medium">
+            {{ agent?.nickname?.charAt(0) || agent?.name?.charAt(0) || "?" }}
+          </span>
+        </div>
+        <div class="min-w-0">
+          <h1 class="truncate text-base font-semibold text-foreground">
+            {{ agent?.nickname || agent?.name || "个性化展示" }}
+          </h1>
+        </div>
+      </div>
+      <a
+        v-if="pageUrl"
+        :href="pageUrl"
+        target="_blank"
+        class="flex size-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        title="在新窗口打开"
+      >
+        <ExternalLinkIcon class="size-4" />
+      </a>
+    </header>
 
     <!-- Iframe container -->
-    <div class="flex-1 relative">
+    <div class="relative flex-1 bg-background">
       <iframe
         v-if="pageUrl && hasPages"
         :src="pageUrl"
         sandbox="allow-scripts"
-        class="w-full h-full border-0"
+        class="size-full border-0"
       />
-      <div v-else class="flex items-center justify-center h-full text-gray-400">
-        <p>该 Agent 暂无个性化展示页</p>
+      <div
+        v-else
+        class="flex size-full flex-col items-center justify-center gap-4 text-muted-foreground"
+      >
+        <div class="flex size-16 items-center justify-center rounded-2xl bg-muted">
+          <ExternalLinkIcon class="size-8 text-muted-foreground/50" />
+        </div>
+        <div class="text-center">
+          <p class="text-base font-medium text-foreground">暂无个性化展示页</p>
+          <p class="mt-1 text-sm text-muted-foreground">
+            该 Agent 尚未配置展示页面
+          </p>
+        </div>
       </div>
     </div>
   </div>

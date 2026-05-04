@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { ref } from "vue";
-
-export interface PendingFile {
-  file: File;
-  previewUrl: string | null;
-}
+import { ref, shallowRef, useTemplateRef } from "vue";
+import { PaperclipIcon, SendIcon, XIcon } from "lucide-vue-next";
+import { cn } from "@/lib/utils";
+import type { PendingAttachment } from "@/types";
 
 const props = defineProps<{
   disabled?: boolean;
@@ -14,24 +12,30 @@ const emit = defineEmits<{
   send: [content: string, files: File[]];
 }>();
 
-const input = ref("");
-const fileInput = ref<HTMLInputElement | null>(null);
-const pendingFiles = ref<PendingFile[]>([]);
-const isDragOver = ref(false);
+const input = shallowRef("");
+const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
+const pendingFiles = ref<PendingAttachment[]>([]);
+const isComposing = shallowRef(false);
+const textareaRef = useTemplateRef<HTMLTextAreaElement>("textareaRef");
 
 function handleSend() {
   const hasText = input.value.trim().length > 0;
   const hasFiles = pendingFiles.value.length > 0;
   if ((!hasText && !hasFiles) || props.disabled) return;
 
-  const files = pendingFiles.value.map(p => p.file);
+  const files = pendingFiles.value.map((p) => p.file);
   emit("send", input.value.trim(), files);
   input.value = "";
   clearFiles();
+
+  // Reset textarea height
+  if (textareaRef.value) {
+    textareaRef.value.style.height = "auto";
+  }
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (e.key === "Enter" && !e.shiftKey) {
+  if (e.key === "Enter" && !e.shiftKey && !isComposing.value) {
     e.preventDefault();
     handleSend();
   }
@@ -54,7 +58,13 @@ function addFiles(files: File[]) {
     const previewUrl = file.type.startsWith("image/")
       ? URL.createObjectURL(file)
       : null;
-    pendingFiles.value.push({ file, previewUrl });
+    pendingFiles.value.push({
+      id: crypto.randomUUID(),
+      file,
+      previewUrl,
+      mediaType: file.type || "application/octet-stream",
+      filename: file.name,
+    });
   }
 }
 
@@ -71,106 +81,110 @@ function clearFiles() {
   pendingFiles.value = [];
 }
 
-function onDragOver(e: DragEvent) {
-  e.preventDefault();
-  isDragOver.value = true;
-}
-
-function onDragLeave() {
-  isDragOver.value = false;
-}
-
-function onDrop(e: DragEvent) {
-  e.preventDefault();
-  isDragOver.value = false;
-  if (e.dataTransfer?.files) {
-    addFiles(Array.from(e.dataTransfer.files));
-  }
-}
-
 function formatSize(bytes: number): string {
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
   return (bytes / 1048576).toFixed(1) + " MB";
 }
+
+function autoResize() {
+  const target = textareaRef.value;
+  if (!target) return;
+  target.style.height = "auto";
+  target.style.height = Math.min(target.scrollHeight, 200) + "px";
+}
 </script>
 
 <template>
-  <div
-    class="border-t border-gray-200 px-4 py-3"
-    @dragover="onDragOver"
-    @dragleave="onDragLeave"
-    @drop="onDrop"
-  >
-    <!-- Pending files preview -->
-    <div v-if="pendingFiles.length > 0" class="flex flex-wrap gap-2 mb-2">
-      <div
-        v-for="(pf, i) in pendingFiles"
-        :key="i"
-        class="relative group"
-      >
-        <div v-if="pf.previewUrl" class="w-16 h-16 rounded-lg overflow-hidden border border-gray-200">
-          <img :src="pf.previewUrl" class="w-full h-full object-cover" />
-        </div>
-        <div v-else class="flex items-center gap-1 px-2 py-1.5 bg-gray-100 rounded-lg border border-gray-200">
-          <svg class="w-4 h-4 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-          </svg>
-          <span class="text-xs text-gray-600 max-w-[80px] truncate">{{ pf.file.name }}</span>
-        </div>
-        <button
-          class="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 text-white rounded-full text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-          @click="removeFile(i)"
-        >
-          x
-        </button>
-        <p class="text-[10px] text-gray-400 text-center mt-0.5">{{ formatSize(pf.file.size) }}</p>
-      </div>
-    </div>
-
-    <!-- Input area -->
+  <div class="bg-background px-4 py-3">
+    <!-- Main input card -->
     <div
-      class="flex items-end gap-2"
-      :class="{ 'ring-2 ring-emerald-400 rounded-xl': isDragOver }"
+      class="rounded-3xl border border-border bg-card shadow-sm transition-all duration-200 focus-within:border-primary/50 focus-within:shadow-md"
     >
-      <!-- File attach button -->
-      <button
-        class="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-        :disabled="disabled"
-        @click="triggerFileInput"
-      >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-        </svg>
-      </button>
-      <input
-        ref="fileInput"
-        type="file"
-        class="hidden"
-        multiple
-        @change="onFileChange"
-      />
+      <!-- Pending files preview (inside card, above textarea) -->
+      <div v-if="pendingFiles.length > 0" class="flex flex-wrap gap-2 px-4 pt-3">
+        <div v-for="(pf, i) in pendingFiles" :key="pf.id" class="group relative">
+          <!-- Image preview -->
+          <div
+            v-if="pf.previewUrl"
+            class="size-14 overflow-hidden rounded-xl border border-border"
+          >
+            <img :src="pf.previewUrl" class="size-full object-cover" />
+          </div>
+          <!-- File preview -->
+          <div
+            v-else
+            class="flex h-14 items-center gap-2 rounded-xl border border-border bg-muted px-3"
+          >
+            <div class="flex size-8 items-center justify-center rounded-lg bg-background">
+              <span class="text-xs font-medium text-muted-foreground">{{ pf.filename.slice(-3) }}</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="max-w-[80px] truncate text-xs text-foreground">{{ pf.filename }}</span>
+              <span class="text-[10px] text-muted-foreground">{{ formatSize(pf.file.size) }}</span>
+            </div>
+          </div>
+          <!-- Remove button -->
+          <button
+            class="absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full bg-muted text-muted-foreground opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:bg-destructive hover:text-destructive-foreground"
+            @click="removeFile(i)"
+          >
+            <XIcon class="size-3" />
+          </button>
+        </div>
+      </div>
 
-      <textarea
-        v-model="input"
-        class="flex-1 resize-none rounded-xl border border-gray-200 px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-400 transition-colors max-h-32"
-        rows="1"
-        placeholder="输入消息..."
-        :disabled="disabled"
-        @keydown="handleKeydown"
-      />
-      <button
-        class="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center transition-colors"
-        :class="(input.trim() || pendingFiles.length > 0) && !disabled
-          ? 'bg-emerald-500 text-white hover:bg-emerald-600'
-          : 'bg-gray-100 text-gray-400'"
-        :disabled="(!input.trim() && pendingFiles.length === 0) || disabled"
-        @click="handleSend"
-      >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M12 5l7 7-7 7" />
-        </svg>
-      </button>
+      <!-- Text input area -->
+      <div class="px-4 py-3">
+        <textarea
+          ref="textareaRef"
+          v-model="input"
+          class="w-full resize-none bg-transparent text-base leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none"
+          :style="{ minHeight: '24px', maxHeight: '200px' }"
+          rows="1"
+          placeholder="输入消息..."
+          :disabled="disabled"
+          @keydown="handleKeydown"
+          @compositionstart="isComposing = true"
+          @compositionend="isComposing = false"
+          @input="autoResize"
+        />
+      </div>
+
+      <!-- Bottom toolbar -->
+      <div class="flex items-center justify-between px-3 pb-3">
+        <!-- Left: Attach button -->
+        <button
+          class="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          :disabled="disabled"
+          @click="triggerFileInput"
+        >
+          <PaperclipIcon class="size-5" />
+        </button>
+        <input
+          ref="fileInput"
+          type="file"
+          class="hidden"
+          multiple
+          @change="onFileChange"
+        />
+
+        <!-- Right: Send button -->
+        <button
+          :class="
+            cn(
+              'flex size-9 items-center justify-center rounded-full transition-all duration-200',
+              (input.trim() || pendingFiles.length > 0) && !disabled
+                ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
+                : 'bg-muted text-muted-foreground'
+            )
+          "
+          :disabled="(!input.trim() && pendingFiles.length === 0) || disabled"
+          @click="handleSend"
+        >
+          <SendIcon class="size-4" />
+        </button>
+      </div>
     </div>
   </div>
 </template>

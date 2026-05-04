@@ -1,5 +1,17 @@
 export type ViewMode = "chat" | "agentDetail" | "personalPage";
 
+export type Role = "user" | "assistant" | "system";
+
+export type ChatStatus = "submitted" | "streaming" | "ready" | "error";
+
+export interface PendingAttachment {
+  id: string;
+  file: File;
+  previewUrl: string | null;
+  mediaType: string;
+  filename: string;
+}
+
 export interface User {
   id: string;
   name: string;
@@ -46,7 +58,7 @@ export interface Message {
   session_id: string;
   role: "user" | "assistant" | "system";
   content: string;
-  attachments: Attachment[];
+  attachments: readonly Attachment[];
   created_at: string;
 }
 

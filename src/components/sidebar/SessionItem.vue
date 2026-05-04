@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from "vue";
-import Avatar from "../common/Avatar.vue";
-import type { Session } from "../../types";
+import { Trash2Icon } from "lucide-vue-next";
+import { cn } from "@/lib/utils";
+import type { Session } from "@/types";
 
 defineProps<{
   session: Session;
@@ -13,26 +13,6 @@ const emit = defineEmits<{
   delete: [];
 }>();
 
-const menuX = ref(0);
-const menuY = ref(0);
-const showMenu = ref(false);
-
-function onContextMenu(e: MouseEvent) {
-  e.preventDefault();
-  menuX.value = e.clientX;
-  menuY.value = e.clientY;
-  showMenu.value = true;
-}
-
-function closeMenu() {
-  showMenu.value = false;
-}
-
-function handleDelete() {
-  closeMenu();
-  emit("delete");
-}
-
 function formatTime(dateStr: string): string {
   const date = new Date(dateStr);
   const now = new Date();
@@ -40,49 +20,75 @@ function formatTime(dateStr: string): string {
   if (diff < 60000) return "刚刚";
   if (diff < 3600000) return `${Math.floor(diff / 60000)}分钟前`;
   if (diff < 86400000) return `${Math.floor(diff / 3600000)}小时前`;
+  if (diff < 604800000) return `${Math.floor(diff / 86400000)}天前`;
   return `${date.getMonth() + 1}/${date.getDate()}`;
 }
-
-onMounted(() => {
-  document.addEventListener("click", closeMenu);
-});
-onUnmounted(() => {
-  document.removeEventListener("click", closeMenu);
-});
 </script>
 
 <template>
   <div
-    class="flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors"
-    :class="active ? 'bg-emerald-50' : 'hover:bg-gray-50'"
+    :class="
+      cn(
+        'group flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition-all duration-200',
+        active 
+          ? 'bg-primary/10' 
+          : 'hover:bg-muted'
+      )
+    "
     @click="emit('select')"
-    @contextmenu="onContextMenu"
   >
-    <Avatar :name="session.title" size="sm" />
-    <div class="flex-1 min-w-0">
-      <div class="flex items-center justify-between">
-        <span class="text-sm font-medium text-gray-900 truncate">{{ session.title }}</span>
-        <span class="text-xs text-gray-400 shrink-0 ml-2">{{ formatTime(session.updated_at) }}</span>
+    <!-- Avatar -->
+    <div
+      :class="
+        cn(
+          'flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-medium transition-colors',
+          active 
+            ? 'bg-primary text-primary-foreground' 
+            : 'bg-muted text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary'
+        )
+      "
+    >
+      {{ session.title?.charAt(0) || "?" }}
+    </div>
+    
+    <!-- Content -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center justify-between gap-2">
+        <span 
+          :class="
+            cn(
+              'truncate text-sm font-medium',
+              active ? 'text-foreground' : 'text-foreground'
+            )
+          "
+        >
+          {{ session.title }}
+        </span>
+        <span class="shrink-0 text-[11px] text-muted-foreground">
+          {{ formatTime(session.updated_at) }}
+        </span>
       </div>
-      <p v-if="session.last_message_preview" class="text-xs text-gray-500 truncate mt-0.5">
+      <p
+        v-if="session.last_message_preview"
+        class="mt-0.5 truncate text-xs text-muted-foreground"
+      >
         {{ session.last_message_preview }}
       </p>
     </div>
-
-    <!-- Context menu -->
-    <Teleport to="body">
-      <div
-        v-if="showMenu"
-        class="fixed z-[100] bg-white rounded-lg shadow-lg border border-gray-200 py-1 min-w-[120px]"
-        :style="{ left: menuX + 'px', top: menuY + 'px' }"
-      >
-        <button
-          class="w-full text-left px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
-          @click.stop="handleDelete"
-        >
-          删除会话
-        </button>
-      </div>
-    </Teleport>
+    
+    <!-- Delete button -->
+    <button
+      :class="
+        cn(
+          'flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground opacity-0 transition-all duration-200',
+          'hover:bg-destructive/10 hover:text-destructive',
+          'group-hover:opacity-100'
+        )
+      "
+      title="删除会话"
+      @click.stop="emit('delete')"
+    >
+      <Trash2Icon class="size-3.5" />
+    </button>
   </div>
 </template>

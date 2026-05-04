@@ -46,8 +46,8 @@ pub fn create_message(conn: &Connection, session_id: &str, role: &str, content: 
     .map_err(|e| format!("Failed to create message: {}", e))?;
 
     // Update session preview
-    let preview = if content.len() > 50 {
-        format!("{}...", &content[..50])
+    let preview = if content.chars().count() > 50 {
+        content.chars().take(50).collect::<String>() + "..."
     } else {
         content.to_string()
     };

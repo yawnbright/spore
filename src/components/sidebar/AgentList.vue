@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { PlusIcon, Loader2Icon, FolderOpenIcon } from "lucide-vue-next";
+import { cn } from "@/lib/utils";
+import { useAgents } from "@/composables/useAgents";
 import AgentItem from "./AgentItem.vue";
-import type { Agent } from "../../types";
-
 
 defineProps<{
   currentAgentId: string | null;
@@ -14,18 +14,10 @@ const emit = defineEmits<{
   select: [id: string];
 }>();
 
-const agents = ref<Agent[]>([]);
+const { agents, loadAgents, importAgent } = useAgents();
 const importing = ref(false);
 
-async function loadAgents() {
-  try {
-    agents.value = await invoke("get_agents");
-  } catch (e) {
-    console.error("Failed to load agents:", e);
-  }
-}
-
-async function importAgent() {
+async function handleImport() {
   if (importing.value) return;
 
   try {
@@ -38,10 +30,7 @@ async function importAgent() {
     if (!selected) return;
 
     importing.value = true;
-    await invoke("import_agent", { dirPath: selected });
-    await loadAgents();
-  } catch (e) {
-    console.error("Failed to import agent:", e);
+    await importAgent(selected);
   } finally {
     importing.value = false;
   }
@@ -53,29 +42,47 @@ defineExpose({ loadAgents });
 </script>
 
 <template>
-  <div class="py-1 space-y-0.5">
+  <div class="space-y-1 py-2">
     <!-- Import button -->
     <button
-      class="w-full flex items-center justify-center gap-1.5 px-3 py-2 mb-1 text-sm text-emerald-600 border border-dashed border-emerald-300 rounded-lg hover:bg-emerald-50 transition-colors"
-      :class="{ 'opacity-50 cursor-not-allowed': importing }"
+      :class="
+        cn(
+          'mb-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border px-3 py-3 text-sm text-muted-foreground transition-all duration-200',
+          'hover:border-primary/40 hover:bg-primary/5 hover:text-primary',
+          importing && 'cursor-not-allowed opacity-50'
+        )
+      "
       :disabled="importing"
-      @click="importAgent"
+      @click="handleImport"
     >
-      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-      </svg>
-      {{ importing ? "导入中..." : "导入 Agent 目录" }}
+      <Loader2Icon v-if="importing" class="size-4 animate-spin" />
+      <PlusIcon v-else class="size-4" />
+      <span>{{ importing ? "导入中..." : "导入 Agent" }}</span>
     </button>
 
-    <AgentItem
-      v-for="agent in agents"
-      :key="agent.id"
-      :agent="agent"
-      :active="agent.id === currentAgentId"
-      @select="emit('select', agent.id)"
-    />
-    <div v-if="agents.length === 0" class="text-center text-gray-400 text-sm py-4">
-      暂无 Agent，点击上方导入
+    <!-- Agent list -->
+    <div class="space-y-0.5">
+      <AgentItem
+        v-for="agent in agents"
+        :key="agent.id"
+        :agent="agent"
+        :active="agent.id === currentAgentId"
+        @select="emit('select', agent.id)"
+      />
+    </div>
+
+    <!-- Empty state -->
+    <div
+      v-if="agents.length === 0"
+      class="flex flex-col items-center justify-center gap-3 py-12 text-center"
+    >
+      <div class="flex size-12 items-center justify-center rounded-2xl bg-muted">
+        <FolderOpenIcon class="size-6 text-muted-foreground/50" />
+      </div>
+      <div class="space-y-1">
+        <p class="text-sm font-medium text-foreground">暂无 Agent</p>
+        <p class="text-xs text-muted-foreground">点击上方导入 Agent 目录</p>
+      </div>
     </div>
   </div>
 </template>

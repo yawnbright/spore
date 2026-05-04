@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import type { Session } from "../../types";
+import { MonitorIcon, MoreHorizontalIcon } from "lucide-vue-next";
+import type { Session } from "@/types";
 
 const props = defineProps<{
   sessionId: string;
@@ -25,20 +26,34 @@ onMounted(loadSession);
 </script>
 
 <template>
-  <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-    <div class="flex items-center gap-2">
-      <h2 class="text-base font-semibold text-gray-900">{{ session?.title || "未命名的会话" }}</h2>
+  <header class="flex items-center justify-between border-b border-border/50 bg-card px-6 py-3.5">
+    <!-- Title -->
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <span class="text-sm font-medium">
+          {{ session?.title?.charAt(0) || "?" }}
+        </span>
+      </div>
+      <h2 class="truncate text-base font-semibold text-foreground">
+        {{ session?.title || "未命名的会话" }}
+      </h2>
     </div>
+    
+    <!-- Actions -->
     <div class="flex items-center gap-1">
       <button
-        class="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+        class="flex size-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         title="个性化展示页"
         @click="emit('openPersonalPage', session?.agent_id ?? null)"
       >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-        </svg>
+        <MonitorIcon class="size-5" />
+      </button>
+      <button
+        class="flex size-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        title="更多选项"
+      >
+        <MoreHorizontalIcon class="size-5" />
       </button>
     </div>
-  </div>
+  </header>
 </template>

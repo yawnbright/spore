@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import Avatar from "../common/Avatar.vue";
-import type { Agent } from "../../types";
+import { computed } from "vue";
+import { cn } from "@/lib/utils";
+import type { Agent } from "@/types";
 
 const props = defineProps<{
   agent: Agent;
@@ -11,19 +12,58 @@ const emit = defineEmits<{
   select: [];
 }>();
 
-const displayName = props.agent.nickname || props.agent.name || "未命名";
+const displayName = computed(
+  () => props.agent.nickname || props.agent.name || "未命名"
+);
+
+const initials = computed(() => {
+  const name = displayName.value;
+  return name.charAt(0).toUpperCase();
+});
 </script>
 
 <template>
   <div
-    class="flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors"
-    :class="active ? 'bg-emerald-50' : 'hover:bg-gray-50'"
+    :class="
+      cn(
+        'group flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition-all duration-200',
+        active 
+          ? 'bg-primary/10 text-foreground' 
+          : 'text-foreground hover:bg-muted'
+      )
+    "
     @click="emit('select')"
   >
-    <Avatar :name="displayName" :avatar="agent.avatar" size="sm" />
-    <div class="flex-1 min-w-0">
-      <span class="text-sm font-medium text-gray-900 truncate block">{{ displayName }}</span>
-      <p v-if="agent.description" class="text-xs text-gray-500 truncate mt-0.5">
+    <!-- Avatar -->
+    <div
+      :class="
+        cn(
+          'flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-medium transition-colors',
+          active 
+            ? 'bg-primary text-primary-foreground' 
+            : 'bg-muted text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary'
+        )
+      "
+    >
+      {{ initials }}
+    </div>
+    
+    <!-- Content -->
+    <div class="min-w-0 flex-1">
+      <span 
+        :class="
+          cn(
+            'block truncate text-sm font-medium',
+            active ? 'text-foreground' : 'text-foreground'
+          )
+        "
+      >
+        {{ displayName }}
+      </span>
+      <p
+        v-if="agent.description"
+        class="mt-0.5 truncate text-xs text-muted-foreground"
+      >
         {{ agent.description }}
       </p>
     </div>

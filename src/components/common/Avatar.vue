@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { computed } from "vue";
+import { cn } from "@/lib/utils";
+
 const props = defineProps<{
   name: string;
   avatar?: string | null;
@@ -6,24 +9,28 @@ const props = defineProps<{
 }>();
 
 const sizeClasses = {
-  sm: "w-8 h-8 text-xs",
-  md: "w-10 h-10 text-sm",
-  lg: "w-16 h-16 text-xl",
+  sm: "size-8 text-xs",
+  md: "size-10 text-sm",
+  lg: "size-16 text-xl",
 };
 
-const firstChar = props.name?.charAt(0) || "?";
+const firstChar = computed(() => props.name?.charAt(0) || "?");
 </script>
 
 <template>
   <div
-    class="rounded-full flex items-center justify-center font-medium text-white shrink-0"
-    :class="sizeClasses[size || 'md']"
-    :style="{ backgroundColor: avatar ? 'transparent' : '#10b981' }"
+    :class="
+      cn(
+        'flex shrink-0 items-center justify-center rounded-full font-medium text-primary-foreground',
+        sizeClasses[size || 'md'],
+        avatar ? 'bg-transparent' : 'bg-primary'
+      )
+    "
   >
     <img
       v-if="avatar"
       :src="avatar"
-      class="w-full h-full rounded-full object-cover"
+      class="size-full rounded-full object-cover"
       alt=""
     />
     <span v-else>{{ firstChar }}</span>

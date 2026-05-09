@@ -96,3 +96,24 @@ export interface ChatStreamEndPayload {
   message_id: string;
   content: string;
 }
+
+export interface ToolStartPayload {
+  session_id: string;
+  tool_name: string;
+  arguments: string;
+}
+
+export interface ToolResultPayload {
+  session_id: string;
+  tool_name: string;
+  result: string;
+  is_error: boolean;
+}
+
+export interface ToolActivity {
+  toolName: string;
+  arguments: string;
+  result?: string;
+  isError?: boolean;
+  status: "running" | "done";
+}

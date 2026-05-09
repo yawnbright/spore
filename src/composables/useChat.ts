@@ -6,12 +6,16 @@ import type {
   ChatStatus,
   ChatStreamPayload,
   ChatStreamEndPayload,
+  ToolStartPayload,
+  ToolResultPayload,
+  ToolActivity,
 } from "@/types";
 
 interface UseChatReturn {
   messages: Readonly<Ref<readonly Message[]>>;
   streamingContent: Readonly<Ref<string>>;
   chatStatus: Readonly<Ref<ChatStatus>>;
+  toolActivities: Readonly<Ref<readonly ToolActivity[]>>;
   sendMessage: (content: string, files: File[]) => Promise<void>;
   loadMessages: (sessionId: string) => Promise<void>;
   setSessionId: (id: string) => void;
@@ -21,9 +25,12 @@ export function useChat(): UseChatReturn {
   const messages = ref<Message[]>([]);
   const streamingContent = shallowRef("");
   const chatStatus = shallowRef<ChatStatus>("ready");
+  const toolActivities = ref<ToolActivity[]>([]);
   let currentSessionId = "";
   let unlistenStream: UnlistenFn | null = null;
   let unlistenStreamEnd: UnlistenFn | null = null;
+  let unlistenToolStart: UnlistenFn | null = null;
+  let unlistenToolResult: UnlistenFn | null = null;
 
   async function loadMessages(sessionId: string) {
     try {
@@ -42,6 +49,8 @@ export function useChat(): UseChatReturn {
   async function setupListeners() {
     unlistenStream?.();
     unlistenStreamEnd?.();
+    unlistenToolStart?.();
+    unlistenToolResult?.();
 
     unlistenStream = await listen<ChatStreamPayload>("chat-stream", (event) => {
       if (event.payload.session_id === currentSessionId) {
@@ -63,7 +72,42 @@ export function useChat(): UseChatReturn {
           };
           messages.value.push(assistantMsg);
           streamingContent.value = "";
+          toolActivities.value = [];
           chatStatus.value = "ready";
+        }
+      }
+    );
+
+    unlistenToolStart = await listen<ToolStartPayload>(
+      "tool-start",
+      (event) => {
+        if (event.payload.session_id === currentSessionId) {
+          toolActivities.value = [
+            ...toolActivities.value,
+            {
+              toolName: event.payload.tool_name,
+              arguments: event.payload.arguments,
+              status: "running",
+            },
+          ];
+        }
+      }
+    );
+
+    unlistenToolResult = await listen<ToolResultPayload>(
+      "tool-result",
+      (event) => {
+        if (event.payload.session_id === currentSessionId) {
+          toolActivities.value = toolActivities.value.map((t) =>
+            t.toolName === event.payload.tool_name && t.status === "running"
+              ? {
+                  ...t,
+                  result: event.payload.result,
+                  isError: event.payload.is_error,
+                  status: "done" as const,
+                }
+              : t
+          );
         }
       }
     );
@@ -100,6 +144,7 @@ export function useChat(): UseChatReturn {
 
       chatStatus.value = "streaming";
       streamingContent.value = "";
+      toolActivities.value = [];
 
       await invoke("stream_chat", {
         sessionId: currentSessionId,
@@ -115,12 +160,15 @@ export function useChat(): UseChatReturn {
   onUnmounted(() => {
     unlistenStream?.();
     unlistenStreamEnd?.();
+    unlistenToolStart?.();
+    unlistenToolResult?.();
   });
 
   return {
     messages: readonly(messages),
     streamingContent: readonly(streamingContent),
     chatStatus: readonly(chatStatus),
+    toolActivities: readonly(toolActivities),
     sendMessage,
     loadMessages,
     setSessionId,

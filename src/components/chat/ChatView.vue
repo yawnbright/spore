@@ -5,6 +5,7 @@ import { useChat } from "@/composables/useChat";
 import ChatHeader from "./ChatHeader.vue";
 import MessageBubble from "./MessageBubble.vue";
 import MessageInput from "./MessageInput.vue";
+import ToolActivityItem from "./ToolActivityItem.vue";
 import ConversationEmptyState from "./ConversationEmptyState.vue";
 import ConversationScrollButton from "./ConversationScrollButton.vue";
 
@@ -16,8 +17,14 @@ const emit = defineEmits<{
   openPersonalPage: [agentId: string | null];
 }>();
 
-const { messages, streamingContent, chatStatus, sendMessage, setSessionId } =
-  useChat();
+const {
+  messages,
+  streamingContent,
+  chatStatus,
+  toolActivities,
+  sendMessage,
+  setSessionId,
+} = useChat();
 
 watch(
   () => props.sessionId,
@@ -51,6 +58,15 @@ watch(
           :message="msg"
         />
         
+        <!-- Tool activities -->
+        <template v-if="chatStatus === 'streaming' && toolActivities.length > 0">
+          <ToolActivityItem
+            v-for="(activity, index) in toolActivities"
+            :key="index"
+            :activity="activity"
+          />
+        </template>
+
         <!-- Streaming message -->
         <MessageBubble
           v-if="chatStatus === 'streaming' && streamingContent"

@@ -1,0 +1,106 @@
+<script setup lang="ts">
+import { provideDesktopNavigation } from "@/composables/useDesktopNavigation";
+import { useSessionStore } from "@/stores";
+import DesktopLayout from "@/layouts/DesktopLayout.vue";
+import ChatView from "@/components/features/chat/ChatView.vue";
+import AgentDetail from "@/components/features/agent/AgentDetail.vue";
+import WorkspaceView from "@/components/features/workspace/WorkspaceView.vue";
+import PersonalPage from "@/components/features/common/PersonalPage.vue";
+import SessionList from "@/components/features/session/SessionList.vue";
+import AgentList from "@/components/features/agent/AgentList.vue";
+
+const {
+  currentView,
+  currentSessionId,
+  currentAgentId,
+  navigateToChat,
+  navigateToAgentDetail,
+  navigateToPersonalPage,
+  navigateToWorkspace,
+  navigateBack,
+} = provideDesktopNavigation();
+
+const sessionStore = useSessionStore();
+
+function selectSession(id: string) {
+  navigateToChat(id);
+}
+
+function selectAgent(id: string) {
+  navigateToAgentDetail(id);
+}
+
+async function handleStartChat(agentId: string) {
+  const session = await sessionStore.createSession(agentId, "新会话");
+  if (session) {
+    navigateToChat(session.id);
+  }
+}
+
+function handleOpenWorkspace(agentId: string) {
+  navigateToWorkspace(agentId);
+}
+
+function handleOpenPersonalPage(agentId: string | null) {
+  if (agentId) {
+    navigateToPersonalPage(agentId);
+  }
+}
+</script>
+
+<template>
+  <DesktopLayout>
+    <template #sidebar-content="{ activeTab }">
+      <SessionList
+        v-if="activeTab === 'sessions'"
+        :current-session-id="currentSessionId"
+        @select="selectSession"
+      />
+      <AgentList
+        v-else
+        :current-agent-id="currentAgentId"
+        @select="selectAgent"
+      />
+    </template>
+
+    <ChatView
+      v-if="currentView === 'chat' && currentSessionId"
+      :session-id="currentSessionId"
+      @open-personal-page="handleOpenPersonalPage"
+      @open-workspace="handleOpenWorkspace"
+    />
+    <AgentDetail
+      v-else-if="currentView === 'agentDetail' && currentAgentId"
+      :agent-id="currentAgentId"
+      @start-chat="handleStartChat"
+      @deleted="navigateBack"
+      @open-workspace="handleOpenWorkspace"
+      @back="navigateBack"
+    />
+    <WorkspaceView
+      v-else-if="currentView === 'workspace' && currentAgentId"
+      :agent-id="currentAgentId"
+      @back="navigateBack"
+    />
+    <PersonalPage
+      v-else-if="currentView === 'personalPage' && currentAgentId"
+      :agent-id="currentAgentId"
+      @back="navigateBack"
+    />
+    <div
+      v-else
+      class="flex flex-1 flex-col items-center justify-center gap-4 text-muted-foreground"
+    >
+      <div class="flex size-16 items-center justify-center rounded-2xl bg-muted">
+        <svg class="size-8 text-muted-foreground/50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+            d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+        </svg>
+      </div>
+      <div class="text-center">
+        <p class="text-base font-medium text-foreground">开始对话</p>
+        <p class="mt-1 text-sm text-muted-foreground">选择一个会话或 Agent 开始聊天</p>
+      </div>
+    </div>
+  </DesktopLayout>
+</template>

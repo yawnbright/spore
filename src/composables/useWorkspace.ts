@@ -1,4 +1,4 @@
-import { ref, shallowRef, readonly, type Ref } from "vue";
+import { ref, shallowRef, readonly, computed, type Ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import type { FileEntry } from "@/types";
 
@@ -8,14 +8,19 @@ interface UseWorkspaceReturn {
   fileContent: Readonly<Ref<string>>;
   isDirty: Readonly<Ref<boolean>>;
   isLoading: Readonly<Ref<boolean>>;
+  isSelectedDir: Readonly<Ref<boolean>>;
   loadTree: (agentId: string) => Promise<void>;
   selectFile: (path: string) => Promise<void>;
+  selectPath: (path: string) => void;
   updateContent: (content: string) => void;
   saveFile: () => Promise<void>;
   createFile: (path: string) => Promise<void>;
   createDirectory: (path: string) => Promise<void>;
   deleteItem: (path: string) => Promise<void>;
   renameItem: (oldPath: string, newPath: string) => Promise<void>;
+  isPathDirectory: (path: string) => boolean;
+  getParentPath: (path: string | null) => string;
+  getCreatePath: () => string;
 }
 
 export function useWorkspace(): UseWorkspaceReturn {
@@ -25,6 +30,37 @@ export function useWorkspace(): UseWorkspaceReturn {
   const fileContent = shallowRef("");
   const isDirty = shallowRef(false);
   const isLoading = shallowRef(false);
+
+  function isPathDirectory(path: string): boolean {
+    const check = (items: FileEntry[] | readonly FileEntry[]): boolean => {
+      for (const item of items) {
+        if (item.relative_path === path) return item.is_directory;
+        if (item.children && check(item.children)) return true;
+      }
+      return false;
+    };
+    return check(fileTree.value);
+  }
+
+  const isSelectedDir = computed(() => {
+    if (!selectedPath.value) return false;
+    return isPathDirectory(selectedPath.value);
+  });
+
+  function getParentPath(path: string | null): string {
+    if (!path) return "";
+    const parts = path.split("/");
+    parts.pop();
+    return parts.join("/");
+  }
+
+  function getCreatePath(): string {
+    if (!selectedPath.value) return "";
+    if (isPathDirectory(selectedPath.value)) {
+      return selectedPath.value;
+    }
+    return getParentPath(selectedPath.value);
+  }
 
   async function loadTree(agentId: string) {
     currentAgentId.value = agentId;
@@ -41,7 +77,6 @@ export function useWorkspace(): UseWorkspaceReturn {
 
   async function selectFile(path: string) {
     if (isDirty.value && selectedPath.value) {
-      // Auto-save before switching
       await saveFile();
     }
 
@@ -59,6 +94,12 @@ export function useWorkspace(): UseWorkspaceReturn {
     } finally {
       isLoading.value = false;
     }
+  }
+
+  function selectPath(path: string) {
+    selectedPath.value = path;
+    fileContent.value = "";
+    isDirty.value = false;
   }
 
   function updateContent(content: string) {
@@ -155,13 +196,18 @@ export function useWorkspace(): UseWorkspaceReturn {
     fileContent: readonly(fileContent),
     isDirty: readonly(isDirty),
     isLoading: readonly(isLoading),
+    isSelectedDir: readonly(isSelectedDir),
     loadTree,
     selectFile,
+    selectPath,
     updateContent,
     saveFile,
     createFile,
     createDirectory,
     deleteItem,
     renameItem,
+    isPathDirectory,
+    getParentPath,
+    getCreatePath,
   };
 }

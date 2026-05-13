@@ -6,23 +6,33 @@ export interface Toast {
   id: number;
   type: ToastType;
   message: string;
+  duration: number;
+}
+
+export interface ToastOptions {
+  type?: ToastType;
+  message: string;
+  duration?: number;
 }
 
 interface ToastContext {
   toasts: Readonly<Ref<readonly Toast[]>>;
-  addToast: (type: ToastType, message: string, duration?: number) => void;
+  addToast: (options: ToastOptions) => void;
   removeToast: (id: number) => void;
 }
 
 const TOAST_KEY: InjectionKey<ToastContext> = Symbol("Toast");
 
+const DEFAULT_DURATION = 4000;
+
 export function provideToast() {
   const toasts = ref<Toast[]>([]);
   let nextId = 0;
 
-  function addToast(type: ToastType, message: string, duration = 4000) {
+  function addToast(options: ToastOptions) {
+    const { type = "info", message, duration = DEFAULT_DURATION } = options;
     const id = nextId++;
-    toasts.value = [...toasts.value, { id, type, message }];
+    toasts.value = [...toasts.value, { id, type, message, duration }];
     if (duration > 0) {
       setTimeout(() => removeToast(id), duration);
     }

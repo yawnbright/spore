@@ -1,5 +1,5 @@
 use crate::db::DbConn;
-use crate::models::{ModelProvider, PresetProviderConfig};
+use crate::models::{ModelProvider, PresetModel, PresetProviderConfig};
 use crate::repository::model_repo;
 use tauri::State;
 
@@ -7,6 +7,12 @@ use tauri::State;
 pub fn get_model_providers(db: State<'_, DbConn>) -> Result<Vec<ModelProvider>, String> {
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
     model_repo::get_model_providers(&conn)
+}
+
+#[tauri::command]
+pub fn get_models_by_provider(db: State<'_, DbConn>, provider_name: String) -> Result<Vec<PresetModel>, String> {
+    let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
+    model_repo::get_models_by_provider(&conn, &provider_name)
 }
 
 #[tauri::command]

@@ -1,7 +1,7 @@
 use rusqlite::{params, Connection};
 use uuid::Uuid;
 
-use crate::models::ModelProvider;
+use crate::models::{ModelProvider, PresetModel};
 
 fn now_str() -> String {
     chrono::Utc::now().to_rfc3339()
@@ -47,6 +47,26 @@ pub fn get_provider_by_name(conn: &Connection, name: &str) -> Result<ModelProvid
         },
     )
     .map_err(|e| format!("Failed to get provider: {}", e))
+}
+
+pub fn get_models_by_provider(conn: &Connection, provider_name: &str) -> Result<Vec<PresetModel>, String> {
+    let mut stmt = conn
+        .prepare("SELECT pm.id, pm.provider_id, pm.model_name, pm.capabilities FROM preset_models pm JOIN model_providers mp ON pm.provider_id = mp.id WHERE mp.provider_name = ?1 ORDER BY pm.model_name ASC")
+        .map_err(|e| format!("Failed to prepare: {}", e))?;
+
+    let rows = stmt
+        .query_map(params![provider_name], |row| {
+            Ok(PresetModel {
+                id: row.get(0)?,
+                provider_id: row.get(1)?,
+                model_name: row.get(2)?,
+                capabilities: row.get(3)?,
+            })
+        })
+        .map_err(|e| format!("Failed to query models: {}", e))?;
+
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("Failed to collect models: {}", e))
 }
 
 pub fn add_custom_provider(

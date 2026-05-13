@@ -31,11 +31,13 @@ pub fn run() {
             // Agent
             commands::agent::get_agents,
             commands::agent::get_agent,
+            commands::agent::create_agent,
             commands::agent::import_agent,
             commands::agent::update_agent,
             commands::agent::remove_agent,
             // Model
             commands::model::get_model_providers,
+            commands::model::get_models_by_provider,
             commands::model::add_custom_provider,
             commands::model::update_provider_api_key,
             commands::model::delete_provider,

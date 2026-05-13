@@ -1,18 +1,28 @@
 <script setup lang="ts">
-import { provideAppNavigation } from "@/composables/useAppNavigation";
+import { watch } from "vue";
+import { useRouter, useRoute } from "vue-router";
+import { useDevice } from "@/composables/useDevice";
 import { provideToast } from "@/composables/useToast";
-import LeftSidebar from "@/components/layout/LeftSidebar.vue";
-import RightPanel from "@/components/layout/RightPanel.vue";
-import ToastContainer from "@/components/common/ToastContainer.vue";
 
-provideAppNavigation();
 provideToast();
+
+const router = useRouter();
+const route = useRoute();
+const { isMobile } = useDevice();
+
+watch(
+  [isMobile, () => route.path],
+  ([mobile, path]) => {
+    if (mobile && path === "/") {
+      router.replace("/mobile");
+    } else if (!mobile && path.startsWith("/mobile")) {
+      router.replace("/");
+    }
+  },
+  { immediate: true }
+);
 </script>
 
 <template>
-  <div class="flex h-screen w-screen bg-background">
-    <LeftSidebar />
-    <RightPanel />
-    <ToastContainer />
-  </div>
+  <router-view />
 </template>

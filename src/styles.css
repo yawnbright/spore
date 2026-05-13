@@ -76,12 +76,42 @@
   --ring: 160 84% 39%;
 }
 
-html,
-body,
+html {
+  height: 100%;
+  width: 100%;
+  position: relative;
+}
+
+body {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 #app {
   height: 100%;
   width: 100%;
   overflow: hidden;
+}
+
+/* Safe area utility classes */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
 }
 
 body {
@@ -247,4 +277,14 @@ textarea:focus-visible:not([class*="focus:"]) {
 ::selection {
   background: hsl(var(--primary) / 0.2);
   color: inherit;
+}
+
+/* Allow text selection in specific elements */
+.select-text,
+input,
+textarea,
+[contenteditable],
+.markdown-content {
+  -webkit-user-select: text;
+  user-select: text;
 }

@@ -1,7 +1,8 @@
 use crate::db::DbConn;
-use crate::models::Agent;
+use crate::models::{Agent, AgentManifest};
 use crate::repository::agent_repo;
 use crate::services::agent_loader;
+use chrono::Utc;
 use tauri::{Manager, State};
 use std::fs;
 
@@ -55,6 +56,67 @@ pub fn update_agent(
         model_provider.as_deref(),
         model_name.as_deref(),
     )
+}
+
+#[tauri::command]
+pub fn create_agent(app: tauri::AppHandle, db: State<'_, DbConn>) -> Result<Agent, String> {
+    let agents_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("获取数据目录失败: {}", e))?
+        .join("agents");
+
+    fs::create_dir_all(&agents_dir)
+        .map_err(|e| format!("创建 agents 目录失败: {}", e))?;
+
+    let now = Utc::now();
+    let agent_id = format!("agent-{}", now.timestamp());
+    let agent_dir = agents_dir.join(&agent_id);
+
+    fs::create_dir_all(&agent_dir)
+        .map_err(|e| format!("创建 agent 目录失败: {}", e))?;
+
+    let manifest = AgentManifest {
+        name: format!("New Agent"),
+        description: Some("A new agent".to_string()),
+        version: Some("0.1.0".to_string()),
+        author: None,
+        prompt: None,
+        pages: None,
+        assets: None,
+    };
+
+    let manifest_content = serde_json::to_string_pretty(&manifest)
+        .map_err(|e| format!("序列化 manifest 失败: {}", e))?;
+
+    let manifest_path = agent_dir.join("manifest.json");
+    fs::write(&manifest_path, manifest_content)
+        .map_err(|e| format!("写入 manifest 失败: {}", e))?;
+
+    let prompt_path = agent_dir.join("prompt.md");
+    let default_prompt = format!("# {}\n\n在这里编写 Agent 的提示词...", manifest.name);
+    fs::write(&prompt_path, default_prompt)
+        .map_err(|e| format!("写入 prompt 失败: {}", e))?;
+
+    let now_str = now.to_rfc3339();
+    let agent = Agent {
+        id: agent_id,
+        name: manifest.name,
+        nickname: None,
+        description: manifest.description,
+        avatar: None,
+        manifest_path: manifest_path.to_string_lossy().to_string(),
+        agent_dir: agent_dir.to_string_lossy().to_string(),
+        model_provider: None,
+        model_name: None,
+        created_at: now_str.clone(),
+        updated_at: now_str,
+    };
+
+    let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
+    agent_repo::upsert_agent(&conn, &agent)?;
+
+    Ok(agent)
 }
 
 #[tauri::command]

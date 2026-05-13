@@ -6,6 +6,6 @@ pub mod session;
 
 pub use agent::{Agent, AgentManifest};
 pub use attachment::Attachment;
-pub use config::{ModelProvider, PresetProviderConfig, User};
+pub use config::{ModelProvider, PresetModel, PresetProviderConfig, User};
 pub use message::Message;
 pub use session::Session;

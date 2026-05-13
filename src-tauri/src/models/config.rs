@@ -31,3 +31,11 @@ pub struct PresetModelConfig {
     pub name: String,
     pub capabilities: Option<serde_json::Value>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresetModel {
+    pub id: String,
+    pub provider_id: String,
+    pub model_name: String,
+    pub capabilities: Option<String>,
+}

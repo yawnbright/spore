@@ -29,19 +29,26 @@ fn safe_resolve(agent_dir: &str, relative_path: &str) -> Result<std::path::PathB
         return Ok(canonical);
     }
 
-    // For new paths, validate parent
-    let parent = resolved.parent().ok_or("无法获取父目录")?;
-    let canonical_parent = parent
-        .canonicalize()
-        .map_err(|e| format!("父目录不存在: {}", e))?;
+    // For new paths, find the nearest existing ancestor and validate it
     let canonical_base = base
         .canonicalize()
         .map_err(|e| format!("工作区路径解析失败: {}", e))?;
-    if !canonical_parent.starts_with(&canonical_base) {
-        return Err("路径越权".to_string());
+
+    let mut ancestor = resolved.parent();
+    while let Some(dir) = ancestor {
+        if dir.exists() {
+            let canonical_ancestor = dir
+                .canonicalize()
+                .map_err(|e| format!("路径解析失败: {}", e))?;
+            if !canonical_ancestor.starts_with(&canonical_base) {
+                return Err("路径越权: 不能访问工作区以外的文件".to_string());
+            }
+            return Ok(resolved);
+        }
+        ancestor = dir.parent();
     }
 
-    Ok(resolved)
+    Err("无法解析路径: 工作区不存在".to_string())
 }
 
 fn get_string_arg(args: &Value, key: &str) -> Result<String, String> {

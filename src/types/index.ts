@@ -4,6 +4,8 @@ export type Role = "user" | "assistant" | "system";
 
 export type ChatStatus = "submitted" | "streaming" | "ready" | "error";
 
+export type MessagePartType = "text" | "reasoning" | "tool_call" | "tool_result";
+
 export interface PendingAttachment {
   id: string;
   file: File;
@@ -53,11 +55,25 @@ export interface Attachment {
   created_at: string;
 }
 
+export interface MessagePart {
+  id: string;
+  message_id: string;
+  type: MessagePartType;
+  content: string;
+  tool_call_id?: string;
+  tool_name?: string;
+  tool_arguments?: string;
+  tool_is_error?: boolean;
+  order: number;
+  created_at: string;
+}
+
 export interface Message {
   id: string;
   session_id: string;
   role: "user" | "assistant" | "system";
   content: string;
+  parts: readonly MessagePart[];
   attachments: readonly Attachment[];
   created_at: string;
 }
@@ -79,11 +95,6 @@ export interface PresetModel {
   capabilities: Record<string, boolean> | null;
 }
 
-export interface ChatStreamPayload {
-  session_id: string;
-  delta: string;
-}
-
 export interface FileEntry {
   name: string;
   relative_path: string;
@@ -91,29 +102,28 @@ export interface FileEntry {
   children: FileEntry[] | null;
 }
 
+export interface ChatStreamPartPayload {
+  session_id: string;
+  part_type: MessagePartType;
+  delta?: string;
+  tool_call_id?: string;
+  tool_name?: string;
+  tool_arguments?: string;
+  tool_result?: string;
+  tool_is_error?: boolean;
+}
+
 export interface ChatStreamEndPayload {
   session_id: string;
   message_id: string;
+}
+
+export interface StreamingPart {
+  type: MessagePartType;
   content: string;
-}
-
-export interface ToolStartPayload {
-  session_id: string;
-  tool_name: string;
-  arguments: string;
-}
-
-export interface ToolResultPayload {
-  session_id: string;
-  tool_name: string;
-  result: string;
-  is_error: boolean;
-}
-
-export interface ToolActivity {
-  toolName: string;
-  arguments: string;
-  result?: string;
-  isError?: boolean;
-  status: "running" | "done";
+  tool_call_id?: string;
+  tool_name?: string;
+  tool_arguments?: string;
+  tool_result?: string;
+  tool_is_error?: boolean;
 }

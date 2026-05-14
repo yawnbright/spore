@@ -6,10 +6,19 @@ import { PaperclipIcon, CopyIcon } from "lucide-vue-next";
 import { cn } from "@/lib/utils";
 import { formatDateTime, formatFileSize } from "@/lib/formatters";
 import { useDevice } from "@/composables/useDevice";
-import type { Message, Attachment } from "@/types";
+import { Reasoning, ReasoningTrigger, ReasoningContent } from "./reasoning";
+import {
+  ToolCall,
+  ToolCallHeader,
+  ToolCallContent,
+  ToolCallInput,
+  ToolCallOutput,
+} from "./tool-call";
+import type { Message, Attachment, MessagePart, StreamingPart } from "@/types";
 
 const props = defineProps<{
   message: Message;
+  streamingParts?: StreamingPart[];
   streaming?: boolean;
 }>();
 
@@ -18,12 +27,72 @@ const isUser = computed(() => props.message.role === "user");
 const showMetadata = shallowRef(false);
 
 const imageAttachments = computed(() =>
-  (props.message.attachments || []).filter((a) => a.mime_type.startsWith("image/"))
+  (props.message.attachments || []).filter((a) =>
+    a.mime_type.startsWith("image/")
+  )
 );
 
 const fileAttachments = computed(() =>
-  (props.message.attachments || []).filter((a) => !a.mime_type.startsWith("image/"))
+  (props.message.attachments || []).filter(
+    (a) => !a.mime_type.startsWith("image/")
+  )
 );
+
+// Get parts to display (from message.parts or streamingParts)
+const displayParts = computed(() => {
+  if (props.streaming && props.streamingParts) {
+    return props.streamingParts;
+  }
+  return props.message.parts || [];
+});
+
+// Check if has reasoning content
+const hasReasoning = computed(() =>
+  displayParts.value.some((p) => p.type === "reasoning")
+);
+
+// Get reasoning content
+const reasoningContent = computed(() =>
+  displayParts.value
+    .filter((p) => p.type === "reasoning")
+    .map((p) => p.content)
+    .join("")
+);
+
+// Get text content
+const textContent = computed(() => {
+  if (props.streaming && props.streamingParts) {
+    return props.streamingParts
+      .filter((p) => p.type === "text")
+      .map((p) => p.content)
+      .join("");
+  }
+  // For non-streaming, use message.content for compatibility
+  return props.message.content;
+});
+
+// Get tool call groups (call + result)
+const toolCallGroups = computed(() => {
+  const groups: Array<{
+    call: MessagePart | StreamingPart;
+    result?: MessagePart | StreamingPart;
+  }> = [];
+
+  const parts = displayParts.value;
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i].type === "tool_call") {
+      const call = parts[i];
+      const result = parts.find(
+        (p) =>
+          p.type === "tool_result" &&
+          p.tool_call_id === call.tool_call_id
+      );
+      groups.push({ call, result });
+    }
+  }
+
+  return groups;
+});
 
 function imageUrl(att: Attachment): string {
   return convertFileSrc(att.file_path, "asset");
@@ -38,6 +107,15 @@ function toggleMetadata() {
     showMetadata.value = !showMetadata.value;
   }
 }
+
+function getToolStatus(
+  _call: MessagePart | StreamingPart,
+  result?: MessagePart | StreamingPart
+): "running" | "done" | "error" {
+  if (!result) return "running";
+  if (result.tool_is_error) return "error";
+  return "done";
+}
 </script>
 
 <template>
@@ -45,7 +123,9 @@ function toggleMetadata() {
     :class="
       cn(
         'group flex gap-3',
-        isUser ? 'ml-auto w-full max-w-[85%] justify-end' : 'w-[90%] justify-start'
+        isUser
+          ? 'ml-auto w-full max-w-[85%] justify-end'
+          : 'w-[90%] justify-start'
       )
     "
     @click="toggleMetadata"
@@ -63,7 +143,11 @@ function toggleMetadata() {
           :key="att.id"
           class="overflow-hidden rounded-lg border border-border shadow-sm"
         >
-          <img :src="imageUrl(att)" :alt="att.name" class="max-h-[200px] max-w-[200px] object-cover" />
+          <img
+            :src="imageUrl(att)"
+            :alt="att.name"
+            class="max-h-[200px] max-w-[200px] object-cover"
+          />
         </div>
       </div>
 
@@ -85,7 +169,14 @@ function toggleMetadata() {
           "
         >
           <PaperclipIcon
-            :class="cn('size-4 shrink-0', isUser ? 'text-primary-foreground/70' : 'text-muted-foreground')"
+            :class="
+              cn(
+                'size-4 shrink-0',
+                isUser
+                  ? 'text-primary-foreground/70'
+                  : 'text-muted-foreground'
+              )
+            "
           />
           <span
             :class="
@@ -101,7 +192,9 @@ function toggleMetadata() {
             :class="
               cn(
                 'shrink-0 text-[10px]',
-                isUser ? 'text-primary-foreground/60' : 'text-muted-foreground'
+                isUser
+                  ? 'text-primary-foreground/60'
+                  : 'text-muted-foreground'
               )
             "
           >
@@ -110,8 +203,38 @@ function toggleMetadata() {
         </div>
       </div>
 
+      <!-- Reasoning (only for assistant) -->
+      <Reasoning
+        v-if="!isUser && (hasReasoning || streamingParts?.some((p) => p.type === 'reasoning'))"
+        :is-streaming="streaming && !textContent"
+        :default-open="false"
+      >
+        <ReasoningTrigger />
+        <ReasoningContent :content="reasoningContent" />
+      </Reasoning>
+
+      <!-- Tool calls (only for assistant) -->
+      <template v-if="!isUser && toolCallGroups.length > 0">
+        <ToolCall
+          v-for="(group, index) in toolCallGroups"
+          :key="group.call.tool_call_id || index"
+          :status="getToolStatus(group.call, group.result)"
+        >
+          <ToolCallHeader :name="group.call.tool_name" />
+          <ToolCallContent>
+            <ToolCallInput :arguments="group.call.tool_arguments" />
+            <ToolCallOutput
+              v-if="group.result"
+              :content="group.result.content"
+              :is-error="group.result.tool_is_error"
+            />
+          </ToolCallContent>
+        </ToolCall>
+      </template>
+
       <!-- Message bubble -->
       <div
+        v-if="textContent || (isUser && message.content)"
         :class="
           cn(
             'relative max-w-full overflow-hidden text-sm',
@@ -121,11 +244,13 @@ function toggleMetadata() {
           )
         "
       >
-        <div v-if="message.content && isUser" class="whitespace-pre-wrap break-words">
+        <!-- User message: plain text -->
+        <div v-if="isUser" class="whitespace-pre-wrap break-words">
           {{ message.content }}
         </div>
-        <div v-else-if="message.content" class="stream-markdown">
-          <Markdown :content="message.content" class="size-full" />
+        <!-- Assistant message: markdown -->
+        <div v-else class="stream-markdown">
+          <Markdown :content="textContent" class="size-full" />
         </div>
         <span
           v-if="streaming"
@@ -136,7 +261,7 @@ function toggleMetadata() {
 
       <!-- Streaming placeholder -->
       <div
-        v-if="streaming && !message.content"
+        v-if="streaming && !textContent && !hasReasoning && toolCallGroups.length === 0"
         :class="
           cn(
             'px-4 py-3',
@@ -159,7 +284,9 @@ function toggleMetadata() {
             'flex items-center gap-2 transition-opacity duration-200',
             isUser ? 'justify-end' : 'justify-start',
             isMobile
-              ? (showMetadata ? 'opacity-100' : 'opacity-0 h-0 overflow-hidden')
+              ? showMetadata
+                ? 'opacity-100'
+                : 'opacity-0 h-0 overflow-hidden'
               : 'opacity-0 group-hover:opacity-100'
           )
         "

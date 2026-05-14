@@ -7,5 +7,5 @@ pub mod session;
 pub use agent::{Agent, AgentManifest};
 pub use attachment::Attachment;
 pub use config::{ModelProvider, PresetModel, PresetProviderConfig, User};
-pub use message::Message;
+pub use message::{Message, MessagePart};
 pub use session::Session;

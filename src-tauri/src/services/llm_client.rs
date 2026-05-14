@@ -6,6 +6,7 @@ use tauri::AppHandle;
 use tauri::Emitter;
 
 use crate::db::DbConn;
+use crate::models::MessagePart;
 use crate::repository::{agent_repo, message_repo, model_repo, session_repo};
 use tauri::Manager;
 
@@ -116,31 +117,27 @@ struct StreamToolCallFunction {
 // ── Events ──
 
 #[derive(Clone, serde::Serialize)]
-struct ChatStreamPayload {
+struct ChatStreamPartPayload {
     session_id: String,
-    delta: String,
+    part_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delta: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_call_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_arguments: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_result: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_is_error: Option<bool>,
 }
 
 #[derive(Clone, serde::Serialize)]
 struct ChatStreamEndPayload {
     session_id: String,
     message_id: String,
-    content: String,
-}
-
-#[derive(Clone, serde::Serialize)]
-struct ToolStartPayload {
-    session_id: String,
-    tool_name: String,
-    arguments: String,
-}
-
-#[derive(Clone, serde::Serialize)]
-struct ToolResultPayload {
-    session_id: String,
-    tool_name: String,
-    result: String,
-    is_error: bool,
 }
 
 // ── Helpers ──
@@ -171,6 +168,83 @@ fn build_message_content(text: &str, attachments: &[crate::models::Attachment]) 
             image_url: None,
         });
         ChatContent::Parts(parts)
+    }
+}
+
+/// Build ChatMessage from MessagePart history for LLM context
+fn build_chat_message_from_parts(
+    role: &str,
+    parts: &[MessagePart],
+    attachments: &[crate::models::Attachment],
+) -> ChatMessage {
+    // Extract text content
+    let text_content: String = parts
+        .iter()
+        .filter(|p| p.part_type == "text")
+        .map(|p| p.content.as_str())
+        .collect::<Vec<_>>()
+        .join("");
+
+    // Extract reasoning content
+    let reasoning_content: Option<String> = {
+        let reasoning: String = parts
+            .iter()
+            .filter(|p| p.part_type == "reasoning")
+            .map(|p| p.content.as_str())
+            .collect::<Vec<_>>()
+            .join("");
+        if reasoning.is_empty() {
+            None
+        } else {
+            Some(reasoning)
+        }
+    };
+
+    // Extract tool calls
+    let tool_calls: Option<Vec<ToolCall>> = {
+        let calls: Vec<ToolCall> = parts
+            .iter()
+            .filter(|p| p.part_type == "tool_call")
+            .filter_map(|p| {
+                Some(ToolCall {
+                    id: p.tool_call_id.clone()?,
+                    call_type: "function".to_string(),
+                    function: ToolCallFunction {
+                        name: p.tool_name.clone().unwrap_or_default(),
+                        arguments: p.tool_arguments.clone().unwrap_or_default(),
+                    },
+                })
+            })
+            .collect();
+        if calls.is_empty() {
+            None
+        } else {
+            Some(calls)
+        }
+    };
+
+    let content = if text_content.is_empty() && !attachments.is_empty() {
+        build_message_content("", attachments)
+    } else if text_content.is_empty() {
+        return ChatMessage {
+            role: role.to_string(),
+            content: None,
+            tool_calls,
+            tool_call_id: None,
+            name: None,
+            reasoning_content,
+        };
+    } else {
+        build_message_content(&text_content, attachments)
+    };
+
+    ChatMessage {
+        role: role.to_string(),
+        content: Some(content),
+        tool_calls,
+        tool_call_id: None,
+        name: None,
+        reasoning_content,
     }
 }
 
@@ -229,16 +303,35 @@ async fn stream_llm_request(
                             // Reasoning content (thinking models like Kimi)
                             if let Some(ref reasoning) = delta.reasoning_content {
                                 full_reasoning.push_str(reasoning);
+                                let _ = app.emit(
+                                    "chat-stream-part",
+                                    ChatStreamPartPayload {
+                                        session_id: session_id.to_string(),
+                                        part_type: "reasoning".to_string(),
+                                        delta: Some(reasoning.clone()),
+                                        tool_call_id: None,
+                                        tool_name: None,
+                                        tool_arguments: None,
+                                        tool_result: None,
+                                        tool_is_error: None,
+                                    },
+                                );
                             }
 
                             // Text content
                             if let Some(ref content) = delta.content {
                                 full_content.push_str(content);
                                 let _ = app.emit(
-                                    "chat-stream",
-                                    ChatStreamPayload {
+                                    "chat-stream-part",
+                                    ChatStreamPartPayload {
                                         session_id: session_id.to_string(),
-                                        delta: content.clone(),
+                                        part_type: "text".to_string(),
+                                        delta: Some(content.clone()),
+                                        tool_call_id: None,
+                                        tool_name: None,
+                                        tool_arguments: None,
+                                        tool_result: None,
+                                        tool_is_error: None,
                                     },
                                 );
                             }
@@ -363,16 +456,41 @@ pub async fn stream_chat(
         });
     }
 
+    // Build history messages with parts support
     for msg in &history {
-        let content = build_message_content(&msg.content, &msg.attachments);
-        chat_messages.push(ChatMessage {
-            role: msg.role.clone(),
-            content: Some(content),
-            tool_calls: None,
-            tool_call_id: None,
-            name: None,
-            reasoning_content: None,
-        });
+        if msg.parts.is_empty() {
+            // Legacy message without parts
+            let content = build_message_content(&msg.content, &msg.attachments);
+            chat_messages.push(ChatMessage {
+                role: msg.role.clone(),
+                content: Some(content),
+                tool_calls: None,
+                tool_call_id: None,
+                name: None,
+                reasoning_content: None,
+            });
+        } else {
+            // Build from parts
+            chat_messages.push(build_chat_message_from_parts(
+                &msg.role,
+                &msg.parts,
+                &msg.attachments,
+            ));
+
+            // Add tool result messages
+            for part in &msg.parts {
+                if part.part_type == "tool_result" {
+                    chat_messages.push(ChatMessage {
+                        role: "tool".to_string(),
+                        content: Some(ChatContent::Text(part.content.clone())),
+                        tool_calls: None,
+                        tool_call_id: part.tool_call_id.clone(),
+                        name: part.tool_name.clone(),
+                        reasoning_content: None,
+                    });
+                }
+            }
+        }
     }
 
     // Build the new user message with attachments
@@ -407,6 +525,7 @@ pub async fn stream_chat(
 
     let mut final_content;
     let mut rounds = 0;
+    let mut all_parts: Vec<MessagePart> = Vec::new();
 
     loop {
         println!(
@@ -436,6 +555,38 @@ pub async fn stream_chat(
         );
 
         final_content = text_content.clone();
+
+        // Collect reasoning part
+        if let Some(ref reasoning) = reasoning_content {
+            all_parts.push(MessagePart {
+                id: String::new(),
+                message_id: String::new(),
+                part_type: "reasoning".to_string(),
+                content: reasoning.clone(),
+                tool_call_id: None,
+                tool_name: None,
+                tool_arguments: None,
+                tool_is_error: None,
+                order: all_parts.len() as i32,
+                created_at: String::new(),
+            });
+        }
+
+        // Collect text part
+        if !text_content.is_empty() {
+            all_parts.push(MessagePart {
+                id: String::new(),
+                message_id: String::new(),
+                part_type: "text".to_string(),
+                content: text_content.clone(),
+                tool_call_id: None,
+                tool_name: None,
+                tool_arguments: None,
+                tool_is_error: None,
+                order: all_parts.len() as i32,
+                created_at: String::new(),
+            });
+        }
 
         // If no tool calls or max rounds reached, break
         if tool_calls.is_empty() || finish_reason.as_deref() != Some("tool_calls") {
@@ -472,29 +623,67 @@ pub async fn stream_chat(
                 "[Tool] 执行: {}({})",
                 tc.function.name, tc.function.arguments
             );
-            let args: serde_json::Value = serde_json::from_str(&tc.function.arguments)
-                .unwrap_or(serde_json::Value::Object(Default::default()));
 
-            // Emit tool-start event
+            // Collect tool_call part
+            all_parts.push(MessagePart {
+                id: String::new(),
+                message_id: String::new(),
+                part_type: "tool_call".to_string(),
+                content: String::new(),
+                tool_call_id: Some(tc.id.clone()),
+                tool_name: Some(tc.function.name.clone()),
+                tool_arguments: Some(tc.function.arguments.clone()),
+                tool_is_error: None,
+                order: all_parts.len() as i32,
+                created_at: String::new(),
+            });
+
+            // Emit tool-call event
             let _ = app.emit(
-                "tool-start",
-                ToolStartPayload {
+                "chat-stream-part",
+                ChatStreamPartPayload {
                     session_id: session_id.clone(),
-                    tool_name: tc.function.name.clone(),
-                    arguments: tc.function.arguments.clone(),
+                    part_type: "tool_call".to_string(),
+                    delta: None,
+                    tool_call_id: Some(tc.id.clone()),
+                    tool_name: Some(tc.function.name.clone()),
+                    tool_arguments: Some(tc.function.arguments.clone()),
+                    tool_result: None,
+                    tool_is_error: None,
                 },
             );
 
+            let args: serde_json::Value = serde_json::from_str(&tc.function.arguments)
+                .unwrap_or(serde_json::Value::Object(Default::default()));
+
             let result = registry.execute(&tc.function.name, agent_dir_str, &args);
+
+            // Collect tool_result part
+            all_parts.push(MessagePart {
+                id: String::new(),
+                message_id: String::new(),
+                part_type: "tool_result".to_string(),
+                content: result.content.clone(),
+                tool_call_id: Some(tc.id.clone()),
+                tool_name: Some(tc.function.name.clone()),
+                tool_arguments: None,
+                tool_is_error: Some(result.is_error),
+                order: all_parts.len() as i32,
+                created_at: String::new(),
+            });
 
             // Emit tool-result event
             let _ = app.emit(
-                "tool-result",
-                ToolResultPayload {
+                "chat-stream-part",
+                ChatStreamPartPayload {
                     session_id: session_id.clone(),
-                    tool_name: tc.function.name.clone(),
-                    result: result.content.clone(),
-                    is_error: result.is_error,
+                    part_type: "tool_result".to_string(),
+                    delta: None,
+                    tool_call_id: Some(tc.id.clone()),
+                    tool_name: Some(tc.function.name.clone()),
+                    tool_arguments: None,
+                    tool_result: Some(result.content.clone()),
+                    tool_is_error: Some(result.is_error),
                 },
             );
 
@@ -510,11 +699,27 @@ pub async fn stream_chat(
         }
     }
 
-    // Save assistant message
+    // Save assistant message with parts
     let message_id = {
         let db = app.state::<DbConn>();
         let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
         let msg = message_repo::create_message(&conn, &session_id, "assistant", &final_content)?;
+
+        // Save all parts
+        for (i, part) in all_parts.iter().enumerate() {
+            let _ = message_repo::create_message_part(
+                &conn,
+                &msg.id,
+                &part.part_type,
+                &part.content,
+                part.tool_call_id.as_deref(),
+                part.tool_name.as_deref(),
+                part.tool_arguments.as_deref(),
+                part.tool_is_error,
+                i as i32,
+            );
+        }
+
         msg.id
     };
 
@@ -523,7 +728,6 @@ pub async fn stream_chat(
         ChatStreamEndPayload {
             session_id,
             message_id,
-            content: final_content,
         },
     );
 

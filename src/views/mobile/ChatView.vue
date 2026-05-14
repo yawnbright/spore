@@ -7,7 +7,6 @@ import { useMobileNavigation } from "@/composables/useMobileNavigation";
 import { useToast } from "@/composables/useToast";
 import { ArrowLeftIcon, SparklesIcon, FolderIcon } from "lucide-vue-next";
 import MessageBubble from "@/components/features/chat/MessageBubble.vue";
-import ToolActivityItem from "@/components/features/chat/ToolActivityItem.vue";
 import MessageInput from "@/components/features/chat/MessageInput.vue";
 
 const route = useRoute();
@@ -42,10 +41,11 @@ watch(
 );
 
 watch(
-  () => chatStore.streamingContent,
+  () => chatStore.streamingParts,
   () => {
     nextTick(() => scrollToBottom());
-  }
+  },
+  { deep: true }
 );
 
 onUnmounted(() => chatStore.cleanupListeners());
@@ -117,35 +117,21 @@ async function handleSend(content: string, files: File[]) {
 
         <MessageBubble v-for="msg in chatStore.messages" :key="msg.id" :message="msg" />
 
-        <template v-if="chatStore.isStreaming && chatStore.toolActivities.length > 0">
-          <ToolActivityItem
-            v-for="(activity, index) in chatStore.toolActivities"
-            :key="index"
-            :activity="activity"
-          />
-        </template>
-
+        <!-- Streaming message -->
         <MessageBubble
-          v-if="chatStore.isStreaming && chatStore.streamingContent"
+          v-if="chatStore.isStreaming"
           :message="{
             id: 'streaming',
             session_id: sessionId,
             role: 'assistant',
-            content: chatStore.streamingContent,
+            content: '',
+            parts: [],
             attachments: [],
             created_at: new Date().toISOString(),
           }"
+          :streaming-parts="chatStore.streamingParts"
           :streaming="true"
         />
-
-        <div
-          v-else-if="chatStore.isStreaming && !chatStore.streamingContent"
-          class="flex items-start gap-3"
-        >
-          <div class="rounded-2xl px-4 py-3">
-            <span class="streaming-cursor bg-muted-foreground" />
-          </div>
-        </div>
       </div>
     </div>
 

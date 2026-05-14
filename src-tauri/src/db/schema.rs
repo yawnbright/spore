@@ -72,6 +72,21 @@ CREATE TABLE IF NOT EXISTS attachments (
     FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_attachments_message_id ON attachments(message_id);
+
+CREATE TABLE IF NOT EXISTS message_parts (
+    id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    content TEXT NOT NULL DEFAULT '',
+    tool_call_id TEXT,
+    tool_name TEXT,
+    tool_arguments TEXT,
+    tool_is_error INTEGER,
+    \"order\" INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_message_parts_message_id ON message_parts(message_id);
 ";
 
 pub const SEED_DEFAULT_USER: &str = "

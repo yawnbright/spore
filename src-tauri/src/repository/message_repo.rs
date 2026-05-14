@@ -1,7 +1,7 @@
 use rusqlite::{params, Connection};
 use uuid::Uuid;
 
-use crate::models::{Attachment, Message};
+use crate::models::{Attachment, Message, MessagePart};
 
 fn now_str() -> String {
     chrono::Utc::now().to_rfc3339()
@@ -20,6 +20,7 @@ pub fn get_messages(conn: &Connection, session_id: &str) -> Result<Vec<Message>,
                 session_id: row.get(1)?,
                 role: row.get(2)?,
                 content: row.get(3)?,
+                parts: Vec::new(),
                 attachments: Vec::new(),
                 created_at: row.get(4)?,
             })
@@ -29,6 +30,7 @@ pub fn get_messages(conn: &Connection, session_id: &str) -> Result<Vec<Message>,
     for row in rows {
         let mut msg = row.map_err(|e| format!("Failed to read message: {}", e))?;
         msg.attachments = get_attachments_by_message(conn, &msg.id).unwrap_or_default();
+        msg.parts = get_message_parts(conn, &msg.id).unwrap_or_default();
         messages.push(msg);
     }
 
@@ -58,6 +60,7 @@ pub fn create_message(conn: &Connection, session_id: &str, role: &str, content: 
         session_id: session_id.to_string(),
         role: role.to_string(),
         content: content.to_string(),
+        parts: Vec::new(),
         attachments: Vec::new(),
         created_at: now,
     })
@@ -133,4 +136,66 @@ pub fn get_attachment(conn: &Connection, id: &str) -> Result<Attachment, String>
         },
     )
     .map_err(|e| format!("Failed to get attachment: {}", e))
+}
+
+// ─── Message Parts ───
+
+pub fn create_message_part(
+    conn: &Connection,
+    message_id: &str,
+    part_type: &str,
+    content: &str,
+    tool_call_id: Option<&str>,
+    tool_name: Option<&str>,
+    tool_arguments: Option<&str>,
+    tool_is_error: Option<bool>,
+    order: i32,
+) -> Result<MessagePart, String> {
+    let id = Uuid::new_v4().to_string();
+    let now = now_str();
+
+    conn.execute(
+        "INSERT INTO message_parts (id, message_id, type, content, tool_call_id, tool_name, tool_arguments, tool_is_error, \"order\", created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![id, message_id, part_type, content, tool_call_id, tool_name, tool_arguments, tool_is_error, order, now],
+    )
+    .map_err(|e| format!("Failed to create message part: {}", e))?;
+
+    Ok(MessagePart {
+        id,
+        message_id: message_id.to_string(),
+        part_type: part_type.to_string(),
+        content: content.to_string(),
+        tool_call_id: tool_call_id.map(|s| s.to_string()),
+        tool_name: tool_name.map(|s| s.to_string()),
+        tool_arguments: tool_arguments.map(|s| s.to_string()),
+        tool_is_error,
+        order,
+        created_at: now,
+    })
+}
+
+pub fn get_message_parts(conn: &Connection, message_id: &str) -> Result<Vec<MessagePart>, String> {
+    let mut stmt = conn
+        .prepare("SELECT id, message_id, type, content, tool_call_id, tool_name, tool_arguments, tool_is_error, \"order\", created_at FROM message_parts WHERE message_id = ?1 ORDER BY \"order\" ASC")
+        .map_err(|e| format!("Failed to prepare: {}", e))?;
+
+    let rows = stmt
+        .query_map(params![message_id], |row| {
+            Ok(MessagePart {
+                id: row.get(0)?,
+                message_id: row.get(1)?,
+                part_type: row.get(2)?,
+                content: row.get(3)?,
+                tool_call_id: row.get(4)?,
+                tool_name: row.get(5)?,
+                tool_arguments: row.get(6)?,
+                tool_is_error: row.get(7)?,
+                order: row.get(8)?,
+                created_at: row.get(9)?,
+            })
+        })
+        .map_err(|e| format!("Failed to query message parts: {}", e))?;
+
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("Failed to collect message parts: {}", e))
 }

@@ -5,26 +5,21 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   Message,
   ChatStatus,
-  ChatStreamPayload,
+  ChatStreamPartPayload,
   ChatStreamEndPayload,
-  ToolStartPayload,
-  ToolResultPayload,
-  ToolActivity,
+  StreamingPart,
 } from "@/types";
 
 export const useChatStore = defineStore("chat", () => {
   // State
   const messages = ref<Message[]>([]);
-  const streamingContent = shallowRef("");
+  const streamingParts = ref<StreamingPart[]>([]);
   const chatStatus = shallowRef<ChatStatus>("ready");
-  const toolActivities = ref<ToolActivity[]>([]);
   const currentSessionId = shallowRef("");
 
   // Event listeners
-  let unlistenStream: UnlistenFn | null = null;
+  let unlistenStreamPart: UnlistenFn | null = null;
   let unlistenStreamEnd: UnlistenFn | null = null;
-  let unlistenToolStart: UnlistenFn | null = null;
-  let unlistenToolResult: UnlistenFn | null = null;
 
   // Getters
   const isStreaming = computed(() => chatStatus.value === "streaming");
@@ -48,71 +43,79 @@ export const useChatStore = defineStore("chat", () => {
   async function setupListeners() {
     cleanupListeners();
 
-    unlistenStream = await listen<ChatStreamPayload>("chat-stream", (event) => {
-      if (event.payload.session_id === currentSessionId.value) {
-        streamingContent.value += event.payload.delta;
-      }
-    });
+    unlistenStreamPart = await listen<ChatStreamPartPayload>(
+      "chat-stream-part",
+      (event) => {
+        if (event.payload.session_id !== currentSessionId.value) return;
 
-    unlistenStreamEnd = await listen<ChatStreamEndPayload>("chat-stream-end", (event) => {
-      if (event.payload.session_id === currentSessionId.value) {
-        const assistantMsg: Message = {
-          id: event.payload.message_id,
-          session_id: currentSessionId.value,
-          role: "assistant",
-          content: event.payload.content,
-          attachments: [],
-          created_at: new Date().toISOString(),
-        };
-        messages.value.push(assistantMsg);
-        streamingContent.value = "";
-        toolActivities.value = [];
+        const { part_type, delta, tool_call_id, tool_name, tool_arguments, tool_result, tool_is_error } = event.payload;
+
+        if (part_type === "text" || part_type === "reasoning") {
+          // Find existing part of same type or create new
+          const existing = streamingParts.value.find(
+            (p) => p.type === part_type
+          );
+          if (existing) {
+            existing.content += delta || "";
+          } else {
+            streamingParts.value.push({
+              type: part_type,
+              content: delta || "",
+            });
+          }
+        } else if (part_type === "tool_call") {
+          streamingParts.value.push({
+            type: "tool_call",
+            content: "",
+            tool_call_id,
+            tool_name,
+            tool_arguments,
+          });
+        } else if (part_type === "tool_result") {
+          // Find the matching tool_call and update it
+          const toolCall = streamingParts.value.find(
+            (p) => p.type === "tool_call" && p.tool_call_id === tool_call_id
+          );
+          if (toolCall) {
+            // Add tool_result after the tool_call
+            const index = streamingParts.value.indexOf(toolCall);
+            streamingParts.value.splice(index + 1, 0, {
+              type: "tool_result",
+              content: tool_result || "",
+              tool_call_id,
+              tool_name,
+              tool_is_error,
+            });
+          }
+        }
+      }
+    );
+
+    unlistenStreamEnd = await listen<ChatStreamEndPayload>(
+      "chat-stream-end",
+      (event) => {
+        if (event.payload.session_id !== currentSessionId.value) return;
+
+        // Reload messages to get the saved parts
+        loadMessages(currentSessionId.value);
+
+        // Reset streaming state
+        streamingParts.value = [];
         chatStatus.value = "ready";
       }
-    });
-
-    unlistenToolStart = await listen<ToolStartPayload>("tool-start", (event) => {
-      if (event.payload.session_id === currentSessionId.value) {
-        toolActivities.value = [
-          ...toolActivities.value,
-          {
-            toolName: event.payload.tool_name,
-            arguments: event.payload.arguments,
-            status: "running",
-          },
-        ];
-      }
-    });
-
-    unlistenToolResult = await listen<ToolResultPayload>("tool-result", (event) => {
-      if (event.payload.session_id === currentSessionId.value) {
-        toolActivities.value = toolActivities.value.map((t) =>
-          t.toolName === event.payload.tool_name && t.status === "running"
-            ? {
-                ...t,
-                result: event.payload.result,
-                isError: event.payload.is_error,
-                status: "done" as const,
-              }
-            : t
-        );
-      }
-    });
+    );
   }
 
   function cleanupListeners() {
-    unlistenStream?.();
+    unlistenStreamPart?.();
     unlistenStreamEnd?.();
-    unlistenToolStart?.();
-    unlistenToolResult?.();
-    unlistenStream = null;
+    unlistenStreamPart = null;
     unlistenStreamEnd = null;
-    unlistenToolStart = null;
-    unlistenToolResult = null;
   }
 
   async function sendMessage(content: string, files: File[]) {
-    if ((!content.trim() && files.length === 0) || chatStatus.value === "streaming") return;
+    if ((!content.trim() && files.length === 0) || chatStatus.value === "streaming")
+      return;
 
     try {
       const userMsg: Message = await invoke("send_message", {
@@ -140,8 +143,7 @@ export const useChatStore = defineStore("chat", () => {
       }
 
       chatStatus.value = "streaming";
-      streamingContent.value = "";
-      toolActivities.value = [];
+      streamingParts.value = [];
 
       await invoke("stream_chat", {
         sessionId: currentSessionId.value,
@@ -157,9 +159,8 @@ export const useChatStore = defineStore("chat", () => {
 
   function reset() {
     messages.value = [];
-    streamingContent.value = "";
+    streamingParts.value = [];
     chatStatus.value = "ready";
-    toolActivities.value = [];
     currentSessionId.value = "";
     cleanupListeners();
   }
@@ -167,9 +168,8 @@ export const useChatStore = defineStore("chat", () => {
   return {
     // State
     messages,
-    streamingContent,
+    streamingParts,
     chatStatus,
-    toolActivities,
     currentSessionId,
     // Getters
     isStreaming,

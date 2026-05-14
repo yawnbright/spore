@@ -5,7 +5,6 @@ import { useChatStore, useSessionStore } from "@/stores";
 import ChatHeader from "./ChatHeader.vue";
 import MessageBubble from "./MessageBubble.vue";
 import MessageInput from "./MessageInput.vue";
-import ToolActivityItem from "./ToolActivityItem.vue";
 import ConversationEmptyState from "./ConversationEmptyState.vue";
 
 const props = defineProps<{
@@ -19,7 +18,9 @@ const emit = defineEmits<{
 
 const chatStore = useChatStore();
 const sessionStore = useSessionStore();
-const { scrollRef, contentRef, scrollToBottom } = useStickToBottom({ initial: "instant" });
+const { scrollRef, contentRef, scrollToBottom } = useStickToBottom({
+  initial: "instant",
+});
 
 watch(
   () => props.sessionId,
@@ -42,10 +43,11 @@ watch(
 );
 
 watch(
-  () => chatStore.streamingContent,
+  () => chatStore.streamingParts,
   () => {
     nextTick(() => scrollToBottom());
-  }
+  },
+  { deep: true }
 );
 
 onUnmounted(() => {
@@ -63,42 +65,37 @@ onUnmounted(() => {
 
     <div ref="scrollRef" class="flex-1 overflow-y-auto">
       <div ref="contentRef" class="flex flex-col gap-6 p-6">
-        <ConversationEmptyState v-if="!chatStore.hasMessages && !chatStore.isStreaming" />
-
-        <MessageBubble v-for="msg in chatStore.messages" :key="msg.id" :message="msg" />
-
-        <template v-if="chatStore.isStreaming && chatStore.toolActivities.length > 0">
-          <ToolActivityItem
-            v-for="(activity, index) in chatStore.toolActivities"
-            :key="index"
-            :activity="activity"
-          />
-        </template>
+        <ConversationEmptyState
+          v-if="!chatStore.hasMessages && !chatStore.isStreaming"
+        />
 
         <MessageBubble
-          v-if="chatStore.isStreaming && chatStore.streamingContent"
+          v-for="msg in chatStore.messages"
+          :key="msg.id"
+          :message="msg"
+        />
+
+        <!-- Streaming message -->
+        <MessageBubble
+          v-if="chatStore.isStreaming"
           :message="{
             id: 'streaming',
             session_id: sessionId,
             role: 'assistant',
-            content: chatStore.streamingContent,
+            content: '',
+            parts: [],
             attachments: [],
             created_at: new Date().toISOString(),
           }"
+          :streaming-parts="chatStore.streamingParts"
           :streaming="true"
         />
-
-        <div
-          v-else-if="chatStore.isStreaming && !chatStore.streamingContent"
-          class="flex items-start gap-3"
-        >
-          <div class="rounded-2xl px-4 py-3">
-            <span class="streaming-cursor bg-muted-foreground" />
-          </div>
-        </div>
       </div>
     </div>
 
-    <MessageInput :disabled="chatStore.isStreaming" @send="chatStore.sendMessage" />
+    <MessageInput
+      :disabled="chatStore.isStreaming"
+      @send="chatStore.sendMessage"
+    />
   </div>
 </template>

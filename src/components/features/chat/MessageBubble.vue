@@ -121,7 +121,10 @@ function toggleMetadata() {
           )
         "
       >
-        <div v-if="message.content" class="markdown-content">
+        <div v-if="message.content && isUser" class="whitespace-pre-wrap break-words">
+          {{ message.content }}
+        </div>
+        <div v-else-if="message.content" class="stream-markdown">
           <Markdown :content="message.content" class="size-full" />
         </div>
         <span

@@ -4,7 +4,6 @@ import { useUserStore } from "@/stores";
 import { useTheme } from "@/composables/useTheme";
 import { getInitials } from "@/lib/formatters";
 import {
-  ChevronRightIcon,
   SettingsIcon,
   InfoIcon,
   SunIcon,
@@ -47,7 +46,6 @@ onMounted(() => userStore.loadUser());
             {{ userStore.user?.name || "用户" }}
           </p>
         </div>
-        <ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
       </div>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start" :side-offset="8" class="w-56">

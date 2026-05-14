@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, shallowRef } from "vue";
+import { computed } from "vue";
 import { cn } from "@/lib/utils";
 import { getInitials, formatRelativeTime } from "@/lib/formatters";
 import { Trash2Icon } from "lucide-vue-next";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import type { Session } from "@/types";
 
 const props = defineProps<{
@@ -23,39 +23,11 @@ const emit = defineEmits<{
 
 const initials = computed(() => getInitials(props.session.title));
 const timeLabel = computed(() => formatRelativeTime(props.session.updated_at));
-
-const isOpen = shallowRef(false);
-
-let longPressTimer: ReturnType<typeof setTimeout> | null = null;
-const LONG_PRESS_DURATION = 300;
-
-function handleContextMenu(e: MouseEvent) {
-  e.preventDefault();
-  isOpen.value = true;
-}
-
-function handleTouchStart() {
-  longPressTimer = setTimeout(() => {
-    isOpen.value = true;
-  }, LONG_PRESS_DURATION);
-}
-
-function handleTouchEnd() {
-  if (longPressTimer) {
-    clearTimeout(longPressTimer);
-    longPressTimer = null;
-  }
-}
-
-function handleDelete() {
-  emit("delete", props.session.id);
-  isOpen.value = false;
-}
 </script>
 
 <template>
-  <DropdownMenu v-model:open="isOpen">
-    <DropdownMenuTrigger as-child>
+  <ContextMenu>
+    <ContextMenuTrigger as-child>
       <div
         :class="
           cn(
@@ -64,10 +36,6 @@ function handleDelete() {
           )
         "
         @click="emit('select', session.id)"
-        @contextmenu="handleContextMenu"
-        @touchstart.passive="handleTouchStart"
-        @touchend="handleTouchEnd"
-        @touchcancel="handleTouchEnd"
       >
         <div
           :class="
@@ -89,13 +57,13 @@ function handleDelete() {
           </p>
         </div>
       </div>
-    </DropdownMenuTrigger>
+    </ContextMenuTrigger>
 
-    <DropdownMenuContent :side-offset="4">
-      <DropdownMenuItem variant="destructive" @click="handleDelete">
+    <ContextMenuContent :side-offset="4">
+      <ContextMenuItem variant="destructive" @click="emit('delete', session.id)">
         <Trash2Icon class="size-4" />
         <span>删除会话</span>
-      </DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu>
+      </ContextMenuItem>
+    </ContextMenuContent>
+  </ContextMenu>
 </template>

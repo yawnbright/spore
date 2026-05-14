@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { watch, onUnmounted, nextTick } from "vue";
 import { useStickToBottom } from "vue-stick-to-bottom";
-import { useChatStore } from "@/stores";
+import { useChatStore, useSessionStore } from "@/stores";
 import ChatHeader from "./ChatHeader.vue";
 import MessageBubble from "./MessageBubble.vue";
 import MessageInput from "./MessageInput.vue";
@@ -18,6 +18,7 @@ const emit = defineEmits<{
 }>();
 
 const chatStore = useChatStore();
+const sessionStore = useSessionStore();
 const { scrollRef, contentRef, scrollToBottom } = useStickToBottom({ initial: "instant" });
 
 watch(
@@ -25,6 +26,9 @@ watch(
   (id) => {
     if (id) {
       chatStore.setSessionId(id);
+      sessionStore.getSession(id).then((session) => {
+        if (session) sessionStore.setCurrentSession(session.id);
+      });
     }
   },
   { immediate: true }

@@ -17,7 +17,6 @@ import {
   FileTextIcon,
   ChevronRightIcon,
   ChevronDownIcon,
-  SaveIcon,
   FilePlusIcon,
   FolderPlusIcon,
   PencilIcon,
@@ -311,14 +310,9 @@ onMounted(() => {
         <div class="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
           <FolderIcon class="size-4" />
         </div>
-        <div class="min-w-0">
-          <h1 class="truncate text-base font-semibold text-foreground">
-            {{ agent?.nickname || agent?.name || "工作区" }}
-          </h1>
-          <p class="truncate text-xs text-muted-foreground">
-            {{ showFileTree ? "工作区文件" : selectedPath?.split('/').pop() }}
-          </p>
-        </div>
+        <h1 class="truncate text-base font-semibold text-foreground">
+          {{ agent?.nickname || agent?.name || "工作区" }}
+        </h1>
       </div>
       <div class="flex items-center gap-1">
         <button
@@ -334,14 +328,6 @@ onMounted(() => {
           @click="openCreateDialog('directory')"
         >
           <FolderPlusIcon class="size-4" />
-        </button>
-        <button
-          v-if="!showFileTree && isDirty"
-          class="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground"
-          @click="saveFile"
-        >
-          <SaveIcon class="size-3.5" />
-          保存
         </button>
       </div>
     </header>

@@ -88,18 +88,14 @@ onUnmounted(() => {
           :streaming="true"
         />
 
-        <MessageBubble
+        <div
           v-else-if="chatStore.isStreaming && !chatStore.streamingContent"
-          :message="{
-            id: 'streaming-placeholder',
-            session_id: sessionId,
-            role: 'assistant',
-            content: '',
-            attachments: [],
-            created_at: new Date().toISOString(),
-          }"
-          :streaming="true"
-        />
+          class="flex items-start gap-3"
+        >
+          <div class="rounded-2xl px-4 py-3">
+            <span class="streaming-cursor bg-muted-foreground" />
+          </div>
+        </div>
       </div>
     </div>
 

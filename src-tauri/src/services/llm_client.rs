@@ -145,10 +145,7 @@ struct ToolResultPayload {
 
 // ── Helpers ──
 
-fn build_message_content(
-    text: &str,
-    attachments: &[crate::models::Attachment],
-) -> ChatContent {
+fn build_message_content(text: &str, attachments: &[crate::models::Attachment]) -> ChatContent {
     let image_parts: Vec<ContentPart> = attachments
         .iter()
         .filter(|a| a.mime_type.starts_with("image/"))
@@ -306,7 +303,9 @@ pub async fn stream_chat(
 
         let session = session_repo::get_session(&conn, &session_id)?;
 
-        let provider_name = session.model_provider.ok_or("No model provider configured")?;
+        let provider_name = session
+            .model_provider
+            .ok_or("No model provider configured")?;
         let model_name = session.model_name.ok_or("No model name configured")?;
 
         let provider = model_repo::get_provider_by_name(&conn, &provider_name)?;
@@ -406,7 +405,7 @@ pub async fn stream_chat(
     let client = Client::new();
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
 
-    let mut final_content = String::new();
+    let mut final_content;
     let mut rounds = 0;
 
     loop {
@@ -425,15 +424,8 @@ pub async fn stream_chat(
             tools: Some(tool_definitions.clone()),
         };
 
-        let (text_content, tool_calls, finish_reason, reasoning_content) = stream_llm_request(
-            &app,
-            &session_id,
-            &client,
-            &url,
-            &api_key,
-            &request,
-        )
-        .await?;
+        let (text_content, tool_calls, finish_reason, reasoning_content) =
+            stream_llm_request(&app, &session_id, &client, &url, &api_key, &request).await?;
 
         println!(
             "[LLM] response: text_len={}, tool_calls={}, finish_reason={:?}, has_reasoning={}",
@@ -476,7 +468,10 @@ pub async fn stream_chat(
         let agent_dir_str = agent_dir.as_deref().unwrap_or("");
         println!("[LLM] 开始执行 {} 个工具调用...", tool_calls.len());
         for tc in &tool_calls {
-            println!("[Tool] 执行: {}({})", tc.function.name, tc.function.arguments);
+            println!(
+                "[Tool] 执行: {}({})",
+                tc.function.name, tc.function.arguments
+            );
             let args: serde_json::Value = serde_json::from_str(&tc.function.arguments)
                 .unwrap_or(serde_json::Value::Object(Default::default()));
 
@@ -519,8 +514,7 @@ pub async fn stream_chat(
     let message_id = {
         let db = app.state::<DbConn>();
         let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-        let msg =
-            message_repo::create_message(&conn, &session_id, "assistant", &final_content)?;
+        let msg = message_repo::create_message(&conn, &session_id, "assistant", &final_content)?;
         msg.id
     };
 

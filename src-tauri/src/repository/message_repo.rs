@@ -218,5 +218,27 @@ pub fn delete_messages_from(conn: &Connection, session_id: &str, message_id: &st
     )
     .map_err(|e| format!("Failed to delete messages: {}", e))?;
 
+    // Update session preview to the new last message (if any)
+    let new_preview: Option<String> = conn.query_row(
+        "SELECT content FROM messages WHERE session_id = ?1 ORDER BY created_at DESC LIMIT 1",
+        params![session_id],
+        |row| row.get(0),
+    )
+    .ok();
+
+    match new_preview {
+        Some(content) => {
+            let preview = if content.chars().count() > 50 {
+                content.chars().take(50).collect::<String>() + "..."
+            } else {
+                content
+            };
+            let _ = crate::repository::session_repo::update_session_preview(conn, session_id, &preview);
+        }
+        None => {
+            let _ = crate::repository::session_repo::update_session_preview(conn, session_id, "");
+        }
+    }
+
     Ok(())
 }

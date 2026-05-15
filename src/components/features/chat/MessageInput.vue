@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, shallowRef, useTemplateRef } from "vue";
+import { ref, shallowRef, useTemplateRef, nextTick } from "vue";
 import { PaperclipIcon, SendIcon, XIcon } from "lucide-vue-next";
 import { cn } from "@/lib/utils";
 import { formatFileSize } from "@/lib/formatters";
@@ -85,6 +85,15 @@ function autoResize() {
   target.style.height = "auto";
   target.style.height = Math.min(target.scrollHeight, 200) + "px";
 }
+
+function setContent(content: string) {
+  input.value = content;
+  nextTick(() => autoResize());
+}
+
+defineExpose({
+  setContent,
+});
 </script>
 
 <template>

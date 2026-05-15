@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, onUnmounted, nextTick, computed } from "vue";
+import { watch, onUnmounted, nextTick, computed, useTemplateRef } from "vue";
 import { useRoute } from "vue-router";
 import { useStickToBottom } from "vue-stick-to-bottom";
 import { useChatStore, useSessionStore } from "@/stores";
@@ -14,6 +14,7 @@ const chatStore = useChatStore();
 const sessionStore = useSessionStore();
 const { goBack, navigateToWorkspace, navigateToPersonalPage } = useMobileNavigation();
 const { addToast } = useToast();
+const messageInputRef = useTemplateRef<InstanceType<typeof MessageInput>>("messageInput");
 const { scrollRef, contentRef, scrollToBottom } = useStickToBottom({ initial: "instant" });
 
 const sessionId = route.params.sessionId as string;
@@ -69,6 +70,18 @@ async function handleSend(content: string, files: File[]) {
     addToast({ type: "error", message: `发送失败: ${e}` });
   }
 }
+
+async function handleRollback(messageId: string) {
+  try {
+    const content = await chatStore.rollbackToMessage(messageId);
+    if (messageInputRef.value) {
+      messageInputRef.value.setContent(content);
+    }
+  } catch (e) {
+    console.error("Failed to rollback:", e);
+    addToast({ type: "error", message: `回退失败: ${e}` });
+  }
+}
 </script>
 
 <template>
@@ -115,7 +128,12 @@ async function handleSend(content: string, files: File[]) {
           <p class="mt-4 text-sm text-muted-foreground">开始发送消息</p>
         </div>
 
-        <MessageBubble v-for="msg in chatStore.messages" :key="msg.id" :message="msg" />
+        <MessageBubble
+          v-for="msg in chatStore.messages"
+          :key="msg.id"
+          :message="msg"
+          @rollback="handleRollback"
+        />
 
         <!-- Streaming message -->
         <MessageBubble
@@ -135,6 +153,10 @@ async function handleSend(content: string, files: File[]) {
       </div>
     </div>
 
-    <MessageInput :disabled="chatStore.isStreaming" @send="handleSend" />
+    <MessageInput
+      ref="messageInput"
+      :disabled="chatStore.isStreaming"
+      @send="handleSend"
+    />
   </div>
 </template>

@@ -2,7 +2,7 @@
 import { computed, shallowRef } from "vue";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Markdown } from "vue-stream-markdown";
-import { PaperclipIcon, CopyIcon } from "lucide-vue-next";
+import { PaperclipIcon, CopyIcon, RotateCcwIcon } from "lucide-vue-next";
 import { cn } from "@/lib/utils";
 import { formatDateTime, formatFileSize } from "@/lib/formatters";
 import { useDevice } from "@/composables/useDevice";
@@ -22,9 +22,14 @@ const props = defineProps<{
   streaming?: boolean;
 }>();
 
+const emit = defineEmits<{
+  rollback: [messageId: string];
+}>();
+
 const { isMobile } = useDevice();
 const isUser = computed(() => props.message.role === "user");
 const showMetadata = shallowRef(false);
+const showConfirmDialog = shallowRef(false);
 
 const imageAttachments = computed(() =>
   (props.message.attachments || []).filter((a) =>
@@ -100,6 +105,19 @@ function imageUrl(att: Attachment): string {
 
 function copyContent() {
   navigator.clipboard.writeText(props.message.content);
+}
+
+function handleRollback() {
+  showConfirmDialog.value = true;
+}
+
+function confirmRollback() {
+  showConfirmDialog.value = false;
+  emit("rollback", props.message.id);
+}
+
+function cancelRollback() {
+  showConfirmDialog.value = false;
 }
 
 function toggleMetadata() {
@@ -301,7 +319,54 @@ function getToolStatus(
         >
           <CopyIcon class="size-3.5" />
         </button>
+        <button
+          v-if="isUser"
+          class="flex items-center justify-center rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          title="回退"
+          @click.stop="handleRollback()"
+        >
+          <RotateCcwIcon class="size-3.5" />
+        </button>
       </div>
     </div>
   </div>
+
+  <!-- Confirm Dialog -->
+  <Teleport to="body">
+    <Transition
+      enter-active-class="transition ease-out duration-200"
+      enter-from-class="opacity-0"
+      enter-to-class="opacity-100"
+      leave-active-class="transition ease-in duration-150"
+      leave-from-class="opacity-100"
+      leave-to-class="opacity-0"
+    >
+      <div
+        v-if="showConfirmDialog"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+        @click.self="cancelRollback()"
+      >
+        <div class="mx-4 w-full max-w-sm rounded-2xl bg-card p-6 shadow-lg">
+          <h3 class="text-lg font-semibold text-foreground">确认回退</h3>
+          <p class="mt-2 text-sm text-muted-foreground">
+            此操作将删除这条消息及之后的所有消息，并将消息内容复制到输入框。确定要继续吗？
+          </p>
+          <div class="mt-6 flex justify-end gap-3">
+            <button
+              class="rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              @click="cancelRollback()"
+            >
+              取消
+            </button>
+            <button
+              class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              @click="confirmRollback()"
+            >
+              确认
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
 </template>

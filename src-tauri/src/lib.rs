@@ -28,6 +28,7 @@ pub fn run() {
             // Message
             commands::message::get_messages,
             commands::message::send_message,
+            commands::message::delete_messages_from,
             // Agent
             commands::agent::get_agents,
             commands::agent::get_agent,

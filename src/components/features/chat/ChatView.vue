@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, onUnmounted, nextTick } from "vue";
+import { watch, onUnmounted, nextTick, useTemplateRef } from "vue";
 import { useStickToBottom } from "vue-stick-to-bottom";
 import { useChatStore, useSessionStore } from "@/stores";
 import ChatHeader from "./ChatHeader.vue";
@@ -18,6 +18,7 @@ const emit = defineEmits<{
 
 const chatStore = useChatStore();
 const sessionStore = useSessionStore();
+const messageInputRef = useTemplateRef<InstanceType<typeof MessageInput>>("messageInput");
 const { scrollRef, contentRef, scrollToBottom } = useStickToBottom({
   initial: "instant",
 });
@@ -53,6 +54,17 @@ watch(
 onUnmounted(() => {
   chatStore.cleanupListeners();
 });
+
+async function handleRollback(messageId: string) {
+  try {
+    const content = await chatStore.rollbackToMessage(messageId);
+    if (messageInputRef.value) {
+      messageInputRef.value.setContent(content);
+    }
+  } catch (e) {
+    console.error("Failed to rollback:", e);
+  }
+}
 </script>
 
 <template>
@@ -73,6 +85,7 @@ onUnmounted(() => {
           v-for="msg in chatStore.messages"
           :key="msg.id"
           :message="msg"
+          @rollback="handleRollback"
         />
 
         <!-- Streaming message -->
@@ -94,6 +107,7 @@ onUnmounted(() => {
     </div>
 
     <MessageInput
+      ref="messageInput"
       :disabled="chatStore.isStreaming"
       @send="chatStore.sendMessage"
     />

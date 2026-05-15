@@ -165,6 +165,27 @@ export const useChatStore = defineStore("chat", () => {
     cleanupListeners();
   }
 
+  async function rollbackToMessage(messageId: string): Promise<string> {
+    // Find the message to get its content before deleting
+    const message = messages.value.find((m) => m.id === messageId);
+    if (!message) {
+      throw new Error("Message not found");
+    }
+
+    const content = message.content;
+
+    // Delete messages from this point onwards
+    await invoke("delete_messages_from", {
+      sessionId: currentSessionId.value,
+      messageId,
+    });
+
+    // Reload messages
+    await loadMessages(currentSessionId.value);
+
+    return content;
+  }
+
   return {
     // State
     messages,
@@ -180,5 +201,6 @@ export const useChatStore = defineStore("chat", () => {
     loadMessages,
     reset,
     cleanupListeners,
+    rollbackToMessage,
   };
 });

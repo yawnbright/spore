@@ -199,3 +199,24 @@ pub fn get_message_parts(conn: &Connection, message_id: &str) -> Result<Vec<Mess
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("Failed to collect message parts: {}", e))
 }
+
+// ─── Delete Messages ───
+
+pub fn delete_messages_from(conn: &Connection, session_id: &str, message_id: &str) -> Result<(), String> {
+    // First get the created_at time of the target message
+    let created_at: String = conn.query_row(
+        "SELECT created_at FROM messages WHERE id = ?1 AND session_id = ?2",
+        params![message_id, session_id],
+        |row| row.get(0),
+    )
+    .map_err(|e| format!("Failed to get message: {}", e))?;
+
+    // Delete all messages from this time onwards (including the target message)
+    conn.execute(
+        "DELETE FROM messages WHERE session_id = ?1 AND created_at >= ?2",
+        params![session_id, created_at],
+    )
+    .map_err(|e| format!("Failed to delete messages: {}", e))?;
+
+    Ok(())
+}

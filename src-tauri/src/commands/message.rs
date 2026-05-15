@@ -14,3 +14,9 @@ pub fn send_message(db: State<'_, DbConn>, session_id: String, role: String, con
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
     message_repo::create_message(&conn, &session_id, &role, &content)
 }
+
+#[tauri::command]
+pub fn delete_messages_from(db: State<'_, DbConn>, session_id: String, message_id: String) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
+    message_repo::delete_messages_from(&conn, &session_id, &message_id)
+}

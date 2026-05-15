@@ -95,7 +95,6 @@ async function handleRollback(messageId: string) {
             id: 'streaming',
             session_id: sessionId,
             role: 'assistant',
-            content: '',
             parts: [],
             attachments: [],
             created_at: new Date().toISOString(),

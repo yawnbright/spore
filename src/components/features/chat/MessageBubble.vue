@@ -64,16 +64,12 @@ const reasoningContent = computed(() =>
     .join("")
 );
 
-// Get text content
+// Get text content from parts
 const textContent = computed(() => {
-  if (props.streaming && props.streamingParts) {
-    return props.streamingParts
-      .filter((p) => p.type === "text")
-      .map((p) => p.content)
-      .join("");
-  }
-  // For non-streaming, use message.content for compatibility
-  return props.message.content;
+  return displayParts.value
+    .filter((p) => p.type === "text")
+    .map((p) => p.content)
+    .join("");
 });
 
 // Get tool call groups (call + result)
@@ -104,7 +100,7 @@ function imageUrl(att: Attachment): string {
 }
 
 function copyContent() {
-  navigator.clipboard.writeText(props.message.content);
+  navigator.clipboard.writeText(textContent.value);
 }
 
 function handleRollback() {
@@ -252,7 +248,7 @@ function getToolStatus(
 
       <!-- Message bubble -->
       <div
-        v-if="textContent || (isUser && message.content)"
+        v-if="textContent || (isUser && textContent)"
         :class="
           cn(
             'relative max-w-full overflow-hidden text-sm',
@@ -264,7 +260,7 @@ function getToolStatus(
       >
         <!-- User message: plain text -->
         <div v-if="isUser" class="whitespace-pre-wrap break-words">
-          {{ message.content }}
+          {{ textContent }}
         </div>
         <!-- Assistant message: markdown -->
         <div v-else class="stream-markdown">

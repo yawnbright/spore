@@ -72,7 +72,6 @@ export interface Message {
   id: string;
   session_id: string;
   role: "user" | "assistant" | "system";
-  content: string;
   parts: readonly MessagePart[];
   attachments: readonly Attachment[];
   created_at: string;

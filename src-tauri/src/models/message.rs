@@ -22,7 +22,6 @@ pub struct Message {
     pub id: String,
     pub session_id: String,
     pub role: String,
-    pub content: String,
     #[serde(default)]
     pub parts: Vec<MessagePart>,
     #[serde(default)]

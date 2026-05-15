@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import { useRoute } from "vue-router";
 import { provideMobileNavigation } from "@/composables/useMobileNavigation";
 import { useScreenHeight } from "@/composables/useScreenHeight";
 import DrawerMenu from "@/components/features/common/DrawerMenu.vue";
 import ToastContainer from "@/components/features/common/ToastContainer.vue";
 
 useScreenHeight();
-const { isDrawerOpen, openDrawer, closeDrawer } = provideMobileNavigation();
+const route = useRoute();
+const { isDrawerOpen, openDrawer, closeDrawer, goBack } = provideMobileNavigation();
+
+const isHomePage = computed(() => route.path === "/mobile");
 
 const drawerWidth = 280;
 const touchStartX = ref(0);
@@ -16,6 +20,9 @@ const isDragging = ref(false);
 const dragStartOffset = ref(0);
 
 const drawerOffset = computed(() => {
+  // On sub pages, don't move the content when swiping back
+  if (!isHomePage.value) return -drawerWidth;
+  
   if (!isDrawerOpen.value && !isDragging.value) return -drawerWidth;
   if (isDragging.value) {
     const delta = touchCurrentX.value - touchStartX.value;
@@ -53,12 +60,18 @@ function onTouchMove(e: TouchEvent) {
     const isHorizontal = Math.abs(deltaX) > Math.abs(deltaY);
     
     if (isHorizontal) {
-      // When drawer is closed, only allow right swipe to open
-      // When drawer is open, only allow left swipe to close
-      if (!isDrawerOpen.value && deltaX > 0) {
-        isDragging.value = true;
-      } else if (isDrawerOpen.value && deltaX < 0) {
-        isDragging.value = true;
+      if (isHomePage.value) {
+        // On home page: right swipe to open drawer, left swipe to close
+        if (!isDrawerOpen.value && deltaX > 0) {
+          isDragging.value = true;
+        } else if (isDrawerOpen.value && deltaX < 0) {
+          isDragging.value = true;
+        }
+      } else {
+        // On sub pages: right swipe to go back
+        if (!isDrawerOpen.value && deltaX > 0) {
+          isDragging.value = true;
+        }
       }
     }
   }
@@ -75,13 +88,21 @@ function onTouchEnd() {
   isDragging.value = false;
   
   const delta = touchCurrentX.value - touchStartX.value;
-  if (isDrawerOpen.value) {
-    if (delta < -100) {
-      closeDrawer();
+  if (isHomePage.value) {
+    // Home page: open/close drawer
+    if (isDrawerOpen.value) {
+      if (delta < -100) {
+        closeDrawer();
+      }
+    } else {
+      if (delta > 100) {
+        openDrawer();
+      }
     }
   } else {
+    // Sub pages: go back on right swipe
     if (delta > 100) {
-      openDrawer();
+      goBack();
     }
   }
   

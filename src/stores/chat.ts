@@ -172,7 +172,11 @@ export const useChatStore = defineStore("chat", () => {
       throw new Error("Message not found");
     }
 
-    const content = message.content;
+    // Extract text content from parts
+    const content = message.parts
+      .filter((p) => p.type === "text")
+      .map((p) => p.content)
+      .join("");
 
     // Delete messages from this point onwards
     await invoke("delete_messages_from", {

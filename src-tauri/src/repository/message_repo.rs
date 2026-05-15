@@ -9,7 +9,7 @@ fn now_str() -> String {
 
 pub fn get_messages(conn: &Connection, session_id: &str) -> Result<Vec<Message>, String> {
     let mut stmt = conn
-        .prepare("SELECT id, session_id, role, content, created_at FROM messages WHERE session_id = ?1 ORDER BY created_at ASC")
+        .prepare("SELECT id, session_id, role, created_at FROM messages WHERE session_id = ?1 ORDER BY created_at ASC")
         .map_err(|e| format!("Failed to prepare: {}", e))?;
 
     let mut messages = Vec::new();
@@ -19,10 +19,9 @@ pub fn get_messages(conn: &Connection, session_id: &str) -> Result<Vec<Message>,
                 id: row.get(0)?,
                 session_id: row.get(1)?,
                 role: row.get(2)?,
-                content: row.get(3)?,
                 parts: Vec::new(),
                 attachments: Vec::new(),
-                created_at: row.get(4)?,
+                created_at: row.get(3)?,
             })
         })
         .map_err(|e| format!("Failed to query messages: {}", e))?;
@@ -37,33 +36,44 @@ pub fn get_messages(conn: &Connection, session_id: &str) -> Result<Vec<Message>,
     Ok(messages)
 }
 
-pub fn create_message(conn: &Connection, session_id: &str, role: &str, content: &str) -> Result<Message, String> {
+pub fn create_message(conn: &Connection, session_id: &str, role: &str) -> Result<Message, String> {
     let id = Uuid::new_v4().to_string();
     let now = now_str();
 
     conn.execute(
-        "INSERT INTO messages (id, session_id, role, content, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![id, session_id, role, content, now],
+        "INSERT INTO messages (id, session_id, role, created_at) VALUES (?1, ?2, ?3, ?4)",
+        params![id, session_id, role, now],
     )
     .map_err(|e| format!("Failed to create message: {}", e))?;
-
-    // Update session preview
-    let preview = if content.chars().count() > 50 {
-        content.chars().take(50).collect::<String>() + "..."
-    } else {
-        content.to_string()
-    };
-    let _ = crate::repository::session_repo::update_session_preview(conn, session_id, &preview);
 
     Ok(Message {
         id,
         session_id: session_id.to_string(),
         role: role.to_string(),
-        content: content.to_string(),
         parts: Vec::new(),
         attachments: Vec::new(),
         created_at: now,
     })
+}
+
+pub fn update_session_preview_from_parts(conn: &Connection, session_id: &str, message_id: &str) -> Result<(), String> {
+    // Get first text part for preview
+    let preview: Option<String> = conn.query_row(
+        "SELECT content FROM message_parts WHERE message_id = ?1 AND type = 'text' ORDER BY \"order\" ASC LIMIT 1",
+        params![message_id],
+        |row| row.get(0),
+    ).ok();
+
+    if let Some(text) = preview {
+        let preview_text = if text.chars().count() > 50 {
+            text.chars().take(50).collect::<String>() + "..."
+        } else {
+            text
+        };
+        let _ = crate::repository::session_repo::update_session_preview(conn, session_id, &preview_text);
+    }
+
+    Ok(())
 }
 
 // ─── Attachments ───
@@ -218,26 +228,18 @@ pub fn delete_messages_from(conn: &Connection, session_id: &str, message_id: &st
     )
     .map_err(|e| format!("Failed to delete messages: {}", e))?;
 
-    // Update session preview to the new last message (if any)
-    let new_preview: Option<String> = conn.query_row(
-        "SELECT content FROM messages WHERE session_id = ?1 ORDER BY created_at DESC LIMIT 1",
+    // Update session preview with the last remaining message
+    let last_message_id: Option<String> = conn.query_row(
+        "SELECT id FROM messages WHERE session_id = ?1 ORDER BY created_at DESC LIMIT 1",
         params![session_id],
         |row| row.get(0),
-    )
-    .ok();
+    ).ok();
 
-    match new_preview {
-        Some(content) => {
-            let preview = if content.chars().count() > 50 {
-                content.chars().take(50).collect::<String>() + "..."
-            } else {
-                content
-            };
-            let _ = crate::repository::session_repo::update_session_preview(conn, session_id, &preview);
-        }
-        None => {
-            let _ = crate::repository::session_repo::update_session_preview(conn, session_id, "");
-        }
+    if let Some(msg_id) = last_message_id {
+        let _ = update_session_preview_from_parts(conn, session_id, &msg_id);
+    } else {
+        // No messages left, clear preview
+        let _ = crate::repository::session_repo::update_session_preview(conn, session_id, "");
     }
 
     Ok(())

@@ -459,36 +459,28 @@ pub async fn stream_chat(
     // Build history messages with parts support
     for msg in &history {
         if msg.parts.is_empty() {
-            // Legacy message without parts
-            let content = build_message_content(&msg.content, &msg.attachments);
-            chat_messages.push(ChatMessage {
-                role: msg.role.clone(),
-                content: Some(content),
-                tool_calls: None,
-                tool_call_id: None,
-                name: None,
-                reasoning_content: None,
-            });
-        } else {
-            // Build from parts
-            chat_messages.push(build_chat_message_from_parts(
-                &msg.role,
-                &msg.parts,
-                &msg.attachments,
-            ));
+            // Empty message, skip
+            continue;
+        }
 
-            // Add tool result messages
-            for part in &msg.parts {
-                if part.part_type == "tool_result" {
-                    chat_messages.push(ChatMessage {
-                        role: "tool".to_string(),
-                        content: Some(ChatContent::Text(part.content.clone())),
-                        tool_calls: None,
-                        tool_call_id: part.tool_call_id.clone(),
-                        name: part.tool_name.clone(),
-                        reasoning_content: None,
-                    });
-                }
+        // Build from parts
+        chat_messages.push(build_chat_message_from_parts(
+            &msg.role,
+            &msg.parts,
+            &msg.attachments,
+        ));
+
+        // Add tool result messages
+        for part in &msg.parts {
+            if part.part_type == "tool_result" {
+                chat_messages.push(ChatMessage {
+                    role: "tool".to_string(),
+                    content: Some(ChatContent::Text(part.content.clone())),
+                    tool_calls: None,
+                    tool_call_id: part.tool_call_id.clone(),
+                    name: part.tool_name.clone(),
+                    reasoning_content: None,
+                });
             }
         }
     }
@@ -523,7 +515,6 @@ pub async fn stream_chat(
     let client = Client::new();
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
 
-    let mut final_content;
     let mut rounds = 0;
     let mut all_parts: Vec<MessagePart> = Vec::new();
 
@@ -553,8 +544,6 @@ pub async fn stream_chat(
             finish_reason,
             reasoning_content.is_some(),
         );
-
-        final_content = text_content.clone();
 
         // Collect reasoning part
         if let Some(ref reasoning) = reasoning_content {
@@ -596,18 +585,29 @@ pub async fn stream_chat(
 
         rounds += 1;
         if rounds > MAX_TOOL_ROUNDS {
-            // Append warning to content
-            final_content.push_str("\n\n[已达到工具调用次数上限]");
+            // Add warning text part
+            all_parts.push(MessagePart {
+                id: String::new(),
+                message_id: String::new(),
+                part_type: "text".to_string(),
+                content: "\n\n[已达到工具调用次数上限]".to_string(),
+                tool_call_id: None,
+                tool_name: None,
+                tool_arguments: None,
+                tool_is_error: None,
+                order: all_parts.len() as i32,
+                created_at: String::new(),
+            });
             break;
         }
 
         // Append assistant message with tool_calls
         chat_messages.push(ChatMessage {
             role: "assistant".to_string(),
-            content: if final_content.is_empty() {
+            content: if text_content.is_empty() {
                 None
             } else {
-                Some(ChatContent::Text(final_content.clone()))
+                Some(ChatContent::Text(text_content.clone()))
             },
             tool_calls: Some(tool_calls.clone()),
             tool_call_id: None,
@@ -703,7 +703,7 @@ pub async fn stream_chat(
     let message_id = {
         let db = app.state::<DbConn>();
         let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-        let msg = message_repo::create_message(&conn, &session_id, "assistant", &final_content)?;
+        let msg = message_repo::create_message(&conn, &session_id, "assistant")?;
 
         // Save all parts
         for (i, part) in all_parts.iter().enumerate() {
@@ -719,6 +719,9 @@ pub async fn stream_chat(
                 i as i32,
             );
         }
+
+        // Update session preview
+        let _ = message_repo::update_session_preview_from_parts(&conn, &session_id, &msg.id);
 
         msg.id
     };

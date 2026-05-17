@@ -3,6 +3,7 @@ import { ref, shallowRef, useTemplateRef, nextTick } from "vue";
 import { PaperclipIcon, SendIcon, XIcon } from "lucide-vue-next";
 import { cn } from "@/lib/utils";
 import { formatFileSize } from "@/lib/formatters";
+import ModelSelector from "./ModelSelector.vue";
 import type { PendingAttachment } from "@/types";
 
 const props = defineProps<{
@@ -11,6 +12,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   send: [content: string, files: File[]];
+  openSettings: [];
 }>();
 
 const input = shallowRef("");
@@ -144,14 +146,17 @@ defineExpose({
 
       <!-- Bottom toolbar -->
       <div class="flex items-center justify-between px-3 pb-3">
-        <button
-          class="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          :disabled="disabled"
-          @click="triggerFileInput"
-        >
-          <PaperclipIcon class="size-5" />
-        </button>
-        <input ref="fileInput" type="file" class="hidden" multiple @change="onFileChange" />
+        <div class="flex items-center gap-1">
+          <button
+            class="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            :disabled="disabled"
+            @click="triggerFileInput"
+          >
+            <PaperclipIcon class="size-5" />
+          </button>
+          <input ref="fileInput" type="file" class="hidden" multiple @change="onFileChange" />
+          <ModelSelector @open-settings="emit('openSettings')" />
+        </div>
 
         <button
           :class="

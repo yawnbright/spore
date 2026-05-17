@@ -28,6 +28,12 @@ pub fn update_session(db: State<'_, DbConn>, id: String, title: String) -> Resul
 }
 
 #[tauri::command]
+pub fn update_session_model(db: State<'_, DbConn>, id: String, model_provider: String, model_name: String) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
+    session_repo::update_session_model(&conn, &id, &model_provider, &model_name)
+}
+
+#[tauri::command]
 pub fn delete_session(db: State<'_, DbConn>, id: String) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
     session_repo::delete_session(&conn, &id)

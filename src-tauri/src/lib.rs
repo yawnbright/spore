@@ -24,6 +24,7 @@ pub fn run() {
             commands::session::get_session,
             commands::session::create_session,
             commands::session::update_session,
+            commands::session::update_session_model,
             commands::session::delete_session,
             // Message
             commands::message::get_messages,

@@ -60,6 +60,20 @@ export const useSessionStore = defineStore("sessions", () => {
     }
   }
 
+  async function updateSessionModel(id: string, modelProvider: string, modelName: string) {
+    try {
+      await invoke("update_session_model", { id, modelProvider, modelName });
+      // Update local state
+      const session = sessions.value.find((s) => s.id === id);
+      if (session) {
+        session.model_provider = modelProvider;
+        session.model_name = modelName;
+      }
+    } catch (e) {
+      console.error("Failed to update session model:", e);
+    }
+  }
+
   function setCurrentSession(id: string | null) {
     currentSessionId.value = id;
   }
@@ -73,6 +87,7 @@ export const useSessionStore = defineStore("sessions", () => {
     getSession,
     createSession,
     deleteSession,
+    updateSessionModel,
     setCurrentSession,
   };
 });

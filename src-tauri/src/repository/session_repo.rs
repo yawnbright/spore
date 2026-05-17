@@ -102,6 +102,15 @@ pub fn update_session_preview(conn: &Connection, id: &str, preview: &str) -> Res
     Ok(())
 }
 
+pub fn update_session_model(conn: &Connection, id: &str, model_provider: &str, model_name: &str) -> Result<(), String> {
+    conn.execute(
+        "UPDATE sessions SET model_provider = ?1, model_name = ?2, updated_at = ?3 WHERE id = ?4",
+        params![model_provider, model_name, now_str(), id],
+    )
+    .map_err(|e| format!("Failed to update session model: {}", e))?;
+    Ok(())
+}
+
 pub fn delete_session(conn: &Connection, id: &str) -> Result<(), String> {
     conn.execute("DELETE FROM messages WHERE session_id = ?1", params![id])
         .map_err(|e| format!("Failed to delete messages: {}", e))?;

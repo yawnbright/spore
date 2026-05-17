@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from "vue";
-import { AlertTriangleIcon, Trash2Icon, MessageCircleIcon, ChevronLeftIcon, FolderIcon } from "lucide-vue-next";
+import { ref, onMounted } from "vue";
+import { Trash2Icon, MessageCircleIcon, ChevronLeftIcon, FolderIcon } from "lucide-vue-next";
 import { cn } from "@/lib/utils";
-import { useAgentStore, useProviderStore } from "@/stores";
+import { useAgentStore } from "@/stores";
 import type { Agent } from "@/types";
 
 const props = defineProps<{
@@ -17,23 +17,15 @@ const emit = defineEmits<{
 }>();
 
 const agentStore = useAgentStore();
-const providerStore = useProviderStore();
 
 const agent = ref<Agent | null>(null);
 const editNickname = ref("");
-const selectedProvider = ref("");
-const selectedModel = ref("");
-
-const currentProvider = computed(() => providerStore.getProviderByName(selectedProvider.value));
-const hasApiKey = computed(() => !!currentProvider.value?.api_key);
 
 async function loadAgent() {
   const a = await agentStore.getAgent(props.agentId);
   if (a) {
     agent.value = a;
     editNickname.value = a.nickname || "";
-    selectedProvider.value = a.model_provider || "";
-    selectedModel.value = a.model_name || "";
   }
 }
 
@@ -44,37 +36,15 @@ async function saveNickname() {
     id: a.id,
     nickname: editNickname.value || null,
     avatar: a.avatar,
-    modelProvider: selectedProvider.value || null,
-    modelName: selectedModel.value || null,
+    modelProvider: a.model_provider,
+    modelName: a.model_name,
   });
   a.nickname = editNickname.value || null;
-}
-
-async function saveModel() {
-  const a = agent.value;
-  if (!a) return;
-  await agentStore.updateAgent({
-    id: a.id,
-    nickname: a.nickname,
-    avatar: a.avatar,
-    modelProvider: selectedProvider.value || null,
-    modelName: selectedModel.value || null,
-  });
-  a.model_provider = selectedProvider.value || null;
-  a.model_name = selectedModel.value || null;
 }
 
 async function startChat() {
   const a = agent.value;
   if (!a) return;
-  if (!selectedProvider.value || !selectedModel.value) {
-    alert("请先选择模型");
-    return;
-  }
-  if (!hasApiKey.value) {
-    alert("请先为该 Provider 设置 API Key");
-    return;
-  }
   emit("startChat", a.id);
 }
 
@@ -89,7 +59,6 @@ async function handleDeleteAgent() {
 
 onMounted(() => {
   loadAgent();
-  providerStore.loadProviders();
 });
 </script>
 
@@ -140,51 +109,11 @@ onMounted(() => {
               @blur="saveNickname"
             />
           </div>
-
-          <div class="space-y-2">
-            <label class="text-sm font-medium text-foreground">模型配置</label>
-            <div class="flex gap-3">
-              <select
-                v-model="selectedProvider"
-                class="flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
-                @change="saveModel"
-              >
-                <option value="">选择 Provider</option>
-                <option v-for="p in providerStore.providers" :key="p.id" :value="p.provider_name">
-                  {{ p.provider_name }}
-                </option>
-              </select>
-              <input
-                v-model="selectedModel"
-                class="flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-sm transition-colors placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
-                placeholder="模型名称"
-                @blur="saveModel"
-              />
-            </div>
-
-            <div
-              v-if="selectedProvider && !hasApiKey"
-              class="flex items-center gap-3 rounded-xl border border-yellow-200 bg-yellow-50 px-4 py-3 dark:border-yellow-900 dark:bg-yellow-950/30"
-            >
-              <AlertTriangleIcon class="size-5 shrink-0 text-yellow-600 dark:text-yellow-500" />
-              <span class="flex-1 text-sm text-yellow-800 dark:text-yellow-200">
-                该 Provider 尚未设置 API Key
-              </span>
-            </div>
-          </div>
         </div>
 
         <div class="space-y-3">
           <button
-            :class="
-              cn(
-                'flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-medium transition-all duration-200',
-                selectedProvider && selectedModel && hasApiKey
-                  ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow'
-                  : 'bg-muted text-muted-foreground cursor-not-allowed'
-              )
-            "
-            :disabled="!selectedProvider || !selectedModel || !hasApiKey"
+            class="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-medium text-primary-foreground shadow-sm transition-all duration-200 hover:bg-primary/90 hover:shadow"
             @click="startChat"
           >
             <MessageCircleIcon class="size-4" />

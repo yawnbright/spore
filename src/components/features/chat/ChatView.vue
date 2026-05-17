@@ -2,6 +2,7 @@
 import { watch, onUnmounted, nextTick, useTemplateRef } from "vue";
 import { useStickToBottom } from "vue-stick-to-bottom";
 import { useChatStore, useSessionStore } from "@/stores";
+import { useToast } from "@/composables/useToast";
 import ChatHeader from "./ChatHeader.vue";
 import MessageBubble from "./MessageBubble.vue";
 import MessageInput from "./MessageInput.vue";
@@ -14,10 +15,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   openPersonalPage: [agentId: string | null];
   openWorkspace: [agentId: string];
+  openModelSettings: [];
 }>();
 
 const chatStore = useChatStore();
 const sessionStore = useSessionStore();
+const { addToast } = useToast();
 const messageInputRef = useTemplateRef<InstanceType<typeof MessageInput>>("messageInput");
 const { scrollRef, contentRef, scrollToBottom } = useStickToBottom({
   initial: "instant",
@@ -63,6 +66,15 @@ async function handleRollback(messageId: string) {
     }
   } catch (e) {
     console.error("Failed to rollback:", e);
+    addToast({ type: "error", message: `回退失败: ${e}` });
+  }
+}
+
+async function handleSend(content: string, files: File[]) {
+  try {
+    await chatStore.sendMessage(content, files);
+  } catch (e) {
+    addToast({ type: "error", message: `发送失败: ${e}` });
   }
 }
 </script>
@@ -108,7 +120,8 @@ async function handleRollback(messageId: string) {
     <MessageInput
       ref="messageInput"
       :disabled="chatStore.isStreaming"
-      @send="chatStore.sendMessage"
+      @send="handleSend"
+      @open-settings="emit('openModelSettings')"
     />
   </div>
 </template>

@@ -12,7 +12,7 @@ import MessageInput from "@/components/features/chat/MessageInput.vue";
 const route = useRoute();
 const chatStore = useChatStore();
 const sessionStore = useSessionStore();
-const { goBack, navigateToWorkspace, navigateToPersonalPage } = useMobileNavigation();
+const { goBack, navigateToWorkspace, navigateToPersonalPage, navigateToSettings } = useMobileNavigation();
 const { addToast } = useToast();
 const messageInputRef = useTemplateRef<InstanceType<typeof MessageInput>>("messageInput");
 const { scrollRef, contentRef, scrollToBottom } = useStickToBottom({ initial: "instant" });
@@ -61,6 +61,10 @@ function openWorkspace() {
   if (currentAgentId.value) {
     navigateToWorkspace(currentAgentId.value);
   }
+}
+
+function openModelSettings() {
+  navigateToSettings("models");
 }
 
 async function handleSend(content: string, files: File[]) {
@@ -156,6 +160,7 @@ async function handleRollback(messageId: string) {
       ref="messageInput"
       :disabled="chatStore.isStreaming"
       @send="handleSend"
+      @open-settings="openModelSettings"
     />
   </div>
 </template>

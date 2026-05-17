@@ -8,6 +8,7 @@ import WorkspaceView from "@/components/features/workspace/WorkspaceView.vue";
 import PersonalPage from "@/components/features/common/PersonalPage.vue";
 import SessionList from "@/components/features/session/SessionList.vue";
 import AgentList from "@/components/features/agent/AgentList.vue";
+import ModelSettingsView from "@/components/features/settings/ModelSettingsView.vue";
 
 const {
   currentView,
@@ -17,6 +18,7 @@ const {
   navigateToAgentDetail,
   navigateToPersonalPage,
   navigateToWorkspace,
+  navigateToModelSettings,
   navigateBack,
 } = provideDesktopNavigation();
 
@@ -68,6 +70,7 @@ function handleOpenPersonalPage(agentId: string | null) {
       :session-id="currentSessionId"
       @open-personal-page="handleOpenPersonalPage"
       @open-workspace="handleOpenWorkspace"
+      @open-model-settings="navigateToModelSettings"
     />
     <AgentDetail
       v-else-if="currentView === 'agentDetail' && currentAgentId"
@@ -85,6 +88,10 @@ function handleOpenPersonalPage(agentId: string | null) {
     <PersonalPage
       v-else-if="currentView === 'personalPage' && currentAgentId"
       :agent-id="currentAgentId"
+      @back="navigateBack"
+    />
+    <ModelSettingsView
+      v-else-if="currentView === 'modelSettings'"
       @back="navigateBack"
     />
     <div

@@ -20,15 +20,17 @@ const currentAgentId = computed(() => sessionStore.currentSession?.agent_id ?? n
 
 <template>
   <header class="flex items-center justify-between border-b border-border bg-card px-6 py-3.5">
-    <button
-      class="flex size-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-      @click="emit('openPersonalPage', null)"
-    >
-      <ArrowLeftIcon class="size-5" />
-    </button>
-    <h1 class="max-w-[300px] truncate text-base font-semibold text-foreground">
-      {{ sessionTitle }}
-    </h1>
+    <div class="flex items-center gap-3">
+      <button
+        class="flex size-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        @click="emit('openPersonalPage', null)"
+      >
+        <ArrowLeftIcon class="size-5" />
+      </button>
+      <h1 class="max-w-[300px] truncate text-base font-semibold text-foreground">
+        {{ sessionTitle }}
+      </h1>
+    </div>
     <div class="flex items-center gap-1">
       <button
         v-if="currentAgentId"

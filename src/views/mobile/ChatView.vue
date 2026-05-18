@@ -91,15 +91,17 @@ async function handleRollback(messageId: string) {
 <template>
   <div class="flex h-full flex-col bg-background">
     <header class="flex items-center justify-between border-b border-border bg-card px-4 py-3 pt-safe">
-      <button
-        class="flex size-10 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted"
-        @click="goBack"
-      >
-        <ArrowLeftIcon class="size-5" />
-      </button>
-      <h1 class="max-w-[160px] truncate text-base font-semibold text-foreground">
-        {{ sessionStore.currentSession?.title || "聊天" }}
-      </h1>
+      <div class="flex items-center gap-2">
+        <button
+          class="flex size-10 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted"
+          @click="goBack"
+        >
+          <ArrowLeftIcon class="size-5" />
+        </button>
+        <h1 class="max-w-[160px] truncate text-base font-semibold text-foreground">
+          {{ sessionStore.currentSession?.title || "聊天" }}
+        </h1>
+      </div>
       <div class="flex items-center gap-1">
         <button
           v-if="currentAgentId"

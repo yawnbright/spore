@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { provideDesktopNavigation } from "@/composables/useDesktopNavigation";
-import { useSessionStore } from "@/stores";
+import { useSessionStore, useAgentStore } from "@/stores";
 import DesktopLayout from "@/layouts/DesktopLayout.vue";
 import ChatView from "@/components/features/chat/ChatView.vue";
 import AgentDetail from "@/components/features/agent/AgentDetail.vue";
@@ -23,6 +23,7 @@ const {
 } = provideDesktopNavigation();
 
 const sessionStore = useSessionStore();
+const agentStore = useAgentStore();
 
 function selectSession(id: string) {
   navigateToChat(id);
@@ -33,7 +34,19 @@ function selectAgent(id: string) {
 }
 
 async function handleStartChat(agentId: string) {
-  const session = await sessionStore.createSession(agentId, "新会话");
+  // Check if session already exists for this agent
+  const existingSession = sessionStore.getSessionByAgentId(agentId);
+  if (existingSession) {
+    navigateToChat(existingSession.id);
+    return;
+  }
+
+  // Get agent name for session title
+  const agent = await agentStore.getAgent(agentId);
+  const title = agent?.nickname || agent?.name || "未命名";
+
+  // Create new session
+  const session = await sessionStore.createSession(agentId, title);
   if (session) {
     navigateToChat(session.id);
   }

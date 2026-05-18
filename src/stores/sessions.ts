@@ -78,6 +78,10 @@ export const useSessionStore = defineStore("sessions", () => {
     currentSessionId.value = id;
   }
 
+  function getSessionByAgentId(agentId: string): Session | null {
+    return sessions.value.find((s) => s.agent_id === agentId) ?? null;
+  }
+
   return {
     sessions,
     currentSessionId,
@@ -85,6 +89,7 @@ export const useSessionStore = defineStore("sessions", () => {
     sortedSessions,
     loadSessions,
     getSession,
+    getSessionByAgentId,
     createSession,
     deleteSession,
     updateSessionModel,

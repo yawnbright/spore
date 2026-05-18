@@ -3,6 +3,7 @@ import { onMounted } from "vue";
 import { useUserStore } from "@/stores";
 import { useTheme } from "@/composables/useTheme";
 import { getInitials } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
 import {
   SettingsIcon,
   InfoIcon,
@@ -23,6 +24,10 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 
+const props = defineProps<{
+  collapsed?: boolean;
+}>();
+
 const userStore = useUserStore();
 const { theme, setTheme } = useTheme();
 
@@ -33,7 +38,7 @@ onMounted(() => userStore.loadUser());
   <DropdownMenu>
     <DropdownMenuTrigger as-child>
       <div
-        class="flex cursor-pointer items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted"
+        class="flex w-full cursor-pointer items-center rounded-xl p-1 transition-colors hover:bg-muted"
       >
         <div
           class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-xs font-medium text-primary-foreground"
@@ -41,7 +46,14 @@ onMounted(() => userStore.loadUser());
           <img v-if="userStore.user?.avatar" :src="userStore.user.avatar" class="size-full object-cover" alt="" />
           <span v-else>{{ getInitials(userStore.user?.name) }}</span>
         </div>
-        <div class="min-w-0 flex-1">
+        <div
+          :class="
+            cn(
+              'overflow-hidden transition-[opacity,width,margin] duration-300 ease-in-out',
+              props.collapsed ? 'w-0 opacity-0 ml-0' : 'w-auto opacity-100 ml-3'
+            )
+          "
+        >
           <p class="truncate text-sm font-medium text-foreground">
             {{ userStore.user?.name || "用户" }}
           </p>

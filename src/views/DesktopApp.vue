@@ -9,6 +9,8 @@ import PersonalPage from "@/components/features/common/PersonalPage.vue";
 import SessionList from "@/components/features/session/SessionList.vue";
 import AgentList from "@/components/features/agent/AgentList.vue";
 import ModelSettingsView from "@/components/features/settings/ModelSettingsView.vue";
+import UserSettingsView from "@/components/features/settings/UserSettingsView.vue";
+import AboutView from "@/components/features/common/AboutView.vue";
 
 const {
   currentView,
@@ -105,6 +107,14 @@ function handleOpenPersonalPage(agentId: string | null) {
     />
     <ModelSettingsView
       v-else-if="currentView === 'modelSettings'"
+      @back="navigateBack"
+    />
+    <UserSettingsView
+      v-else-if="currentView === 'userSettings'"
+      @back="navigateBack"
+    />
+    <AboutView
+      v-else-if="currentView === 'about'"
       @back="navigateBack"
     />
     <div

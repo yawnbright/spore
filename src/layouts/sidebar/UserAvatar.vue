@@ -2,6 +2,7 @@
 import { onMounted } from "vue";
 import { useUserStore } from "@/stores";
 import { useTheme } from "@/composables/useTheme";
+import { useDesktopNavigation } from "@/composables/useDesktopNavigation";
 import { getInitials } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import {
@@ -30,6 +31,7 @@ const props = defineProps<{
 
 const userStore = useUserStore();
 const { theme, setTheme } = useTheme();
+const { navigateToModelSettings, navigateToUserSettings, navigateToAbout } = useDesktopNavigation();
 
 onMounted(() => userStore.loadUser());
 </script>
@@ -61,11 +63,11 @@ onMounted(() => userStore.loadUser());
       </div>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start" :side-offset="8" class="w-56">
-      <DropdownMenuItem disabled>
+      <DropdownMenuItem @click="navigateToUserSettings">
         <UserIcon class="mr-2 size-4" />
         <span>用户设置</span>
       </DropdownMenuItem>
-      <DropdownMenuItem disabled>
+      <DropdownMenuItem @click="navigateToModelSettings">
         <SettingsIcon class="mr-2 size-4" />
         <span>模型配置</span>
       </DropdownMenuItem>
@@ -93,7 +95,7 @@ onMounted(() => userStore.loadUser());
         </DropdownMenuSubContent>
       </DropdownMenuSub>
       <DropdownMenuSeparator />
-      <DropdownMenuItem disabled>
+      <DropdownMenuItem @click="navigateToAbout">
         <InfoIcon class="mr-2 size-4" />
         <span>关于</span>
       </DropdownMenuItem>

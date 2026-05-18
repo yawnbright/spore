@@ -10,6 +10,8 @@ interface DesktopNavigationContext {
   navigateToPersonalPage: (agentId: string) => void;
   navigateToWorkspace: (agentId: string) => void;
   navigateToModelSettings: () => void;
+  navigateToUserSettings: () => void;
+  navigateToAbout: () => void;
   navigateBack: () => void;
 }
 
@@ -48,6 +50,14 @@ export function provideDesktopNavigation() {
     currentView.value = "modelSettings";
   }
 
+  function navigateToUserSettings() {
+    currentView.value = "userSettings";
+  }
+
+  function navigateToAbout() {
+    currentView.value = "about";
+  }
+
   function navigateBack() {
     currentView.value = "chat";
   }
@@ -61,6 +71,8 @@ export function provideDesktopNavigation() {
     navigateToPersonalPage,
     navigateToWorkspace,
     navigateToModelSettings,
+    navigateToUserSettings,
+    navigateToAbout,
     navigateBack,
   };
 

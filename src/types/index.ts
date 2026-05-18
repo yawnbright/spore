@@ -1,4 +1,4 @@
-export type ViewMode = "chat" | "agentDetail" | "personalPage" | "workspace" | "modelSettings";
+export type ViewMode = "chat" | "agentDetail" | "personalPage" | "workspace" | "modelSettings" | "userSettings" | "about";
 
 export type Role = "user" | "assistant" | "system";
 

@@ -68,7 +68,6 @@ onMounted(() => {
       class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       @click="isOpen = !isOpen"
     >
-      <BotIcon class="size-3.5" />
       <span class="max-w-[120px] truncate">{{ displayText }}</span>
       <ChevronDownIcon
         :class="cn('size-3 transition-transform', isOpen && 'rotate-180')"

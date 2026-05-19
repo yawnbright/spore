@@ -112,9 +112,37 @@ pub fn update_session_model(conn: &Connection, id: &str, model_provider: &str, m
 }
 
 pub fn delete_session(conn: &Connection, id: &str) -> Result<(), String> {
+    // Collect attachment file paths before deleting
+    let attachment_paths: Vec<String> = {
+        let mut stmt = conn
+            .prepare("SELECT file_path FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE session_id = ?1)")
+            .map_err(|e| format!("Failed to prepare: {}", e))?;
+        let rows = stmt
+            .query_map(params![id], |row| row.get(0))
+            .map_err(|e| format!("Failed to query attachments: {}", e))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("Failed to collect attachment paths: {}", e))?
+    };
+
+    // Delete attachment files from disk
+    for path in &attachment_paths {
+        let dir = std::path::Path::new(path).parent();
+        if let Some(dir) = dir {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    // Delete attachments records
+    conn.execute("DELETE FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE session_id = ?1)", params![id])
+        .map_err(|e| format!("Failed to delete attachments: {}", e))?;
+
+    // Delete messages
     conn.execute("DELETE FROM messages WHERE session_id = ?1", params![id])
         .map_err(|e| format!("Failed to delete messages: {}", e))?;
+
+    // Delete session
     conn.execute("DELETE FROM sessions WHERE id = ?1", params![id])
         .map_err(|e| format!("Failed to delete session: {}", e))?;
+
     Ok(())
 }

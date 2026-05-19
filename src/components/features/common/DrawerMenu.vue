@@ -60,28 +60,11 @@ function handleUserClick() {
     </div>
 
     <div class="p-2">
-      <div v-if="showThemeMenu" class="mb-2 space-y-1 rounded-xl bg-muted p-2">
-        <button
-          v-for="option in [
-            { value: 'light' as const, label: '亮色', icon: SunIcon },
-            { value: 'dark' as const, label: '暗色', icon: MoonIcon },
-            { value: 'system' as const, label: '跟随系统', icon: MonitorIcon },
-          ]"
-          :key="option.value"
-          class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors"
-          :class="theme === option.value ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-background'"
-          @click="setTheme(option.value)"
-        >
-          <component :is="option.icon" class="size-4" />
-          <span>{{ option.label }}</span>
-        </button>
-      </div>
-
       <div class="space-y-1">
         <button
           v-for="item in [
             { icon: SettingsIcon, label: '模型配置', path: 'models' },
-            { icon: showThemeMenu ? SunIcon : PaletteIcon, label: '外观', isTheme: true },
+            { icon: PaletteIcon, label: '外观', isTheme: true },
             { icon: InfoIcon, label: '关于', path: 'about' },
           ]"
           :key="item.label"
@@ -97,9 +80,26 @@ function handleUserClick() {
           <component
             :is="ChevronRightIcon"
             v-else
-            class="size-4 rotate-90 text-muted-foreground transition-transform"
-            :class="showThemeMenu ? 'rotate-180' : ''"
+            class="size-4  text-muted-foreground transition-transform"
+            :class="showThemeMenu ? 'rotate-90' : ''"
           />
+        </button>
+      </div>
+
+      <div v-if="showThemeMenu" class="mb-2 space-y-1 rounded-xl bg-muted p-2">
+        <button
+          v-for="option in [
+            { value: 'light' as const, label: '亮色', icon: SunIcon },
+            { value: 'dark' as const, label: '暗色', icon: MoonIcon },
+            { value: 'system' as const, label: '跟随系统', icon: MonitorIcon },
+          ]"
+          :key="option.value"
+          class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors"
+          :class="theme === option.value ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-background'"
+          @click="setTheme(option.value)"
+        >
+          <component :is="option.icon" class="size-4" />
+          <span>{{ option.label }}</span>
         </button>
       </div>
     </div>

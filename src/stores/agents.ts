@@ -51,6 +51,16 @@ export const useAgentStore = defineStore("agents", () => {
     }
   }
 
+  async function importAgentFromRemote(url: string) {
+    try {
+      await invoke("import_agent_from_remote", { url });
+      await loadAgents();
+    } catch (e) {
+      console.error("Failed to import agent from remote:", e);
+      throw e;
+    }
+  }
+
   async function updateAgent(params: {
     id: string;
     nickname: string | null;
@@ -90,6 +100,7 @@ export const useAgentStore = defineStore("agents", () => {
     getAgent,
     createAgent,
     importAgent,
+    importAgentFromRemote,
     updateAgent,
     deleteAgent,
     setCurrentAgent,

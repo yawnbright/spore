@@ -2,18 +2,22 @@
 import { ref, onMounted } from "vue";
 import { useMobileNavigation } from "@/composables/useMobileNavigation";
 import { useSessionStore, useAgentStore } from "@/stores";
+import { useToast } from "@/composables/useToast";
 import { getInitials } from "@/lib/formatters";
-import { MenuIcon, MessageSquareIcon, BotIcon, PlusIcon, Loader2Icon } from "lucide-vue-next";
+import { MenuIcon, MessageSquareIcon, BotIcon, PlusIcon, Loader2Icon, GithubIcon } from "lucide-vue-next";
 import { cn } from "@/lib/utils";
 import SessionItem from "@/components/features/session/SessionItem.vue";
+import RemoteImportDialog from "@/components/features/agent/RemoteImportDialog.vue";
 
 const { openDrawer, navigateToChat, navigateToAgent } = useMobileNavigation();
 const sessionStore = useSessionStore();
 const agentStore = useAgentStore();
+const { addToast } = useToast();
 
 const activeTab = ref<"sessions" | "agents">("sessions");
 const showMenu = ref(false);
 const isCreating = ref(false);
+const showRemoteImportDialog = ref(false);
 
 onMounted(() => {
   sessionStore.loadSessions();
@@ -33,6 +37,18 @@ async function handleCreateAgent() {
     }
   } finally {
     isCreating.value = false;
+  }
+}
+
+async function handleRemoteImport(url: string) {
+  try {
+    await agentStore.importAgentFromRemote(url);
+    showRemoteImportDialog.value = false;
+    showMenu.value = false;
+    // addToast({ type: "success", message: "Agent 导入成功" });
+  } catch (e) {
+    console.error("Failed to import from remote:", e);
+    addToast({ type: "error", message: `导入失败: ${e}` });
   }
 }
 
@@ -80,6 +96,13 @@ async function handleDeleteSession(id: string) {
             >
               <BotIcon class="size-4 text-muted-foreground" />
               创建 Agent
+            </button>
+            <button
+              class="flex w-full items-center gap-3 px-4 py-3 text-sm text-foreground transition-colors hover:bg-muted"
+              @click="showRemoteImportDialog = true; showMenu = false"
+            >
+              <GithubIcon class="size-4 text-muted-foreground" />
+              从 GitHub 导入
             </button>
           </div>
         </Transition>
@@ -185,5 +208,11 @@ async function handleDeleteSession(id: string) {
         </div>
       </div>
     </div>
+
+    <RemoteImportDialog
+      :open="showRemoteImportDialog"
+      @close="showRemoteImportDialog = false"
+      @import="handleRemoteImport"
+    />
   </div>
 </template>

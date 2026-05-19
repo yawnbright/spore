@@ -100,6 +100,20 @@ pub fn update_agent(
     Ok(())
 }
 
+pub fn update_agent_info(
+    conn: &Connection,
+    id: &str,
+    name: &str,
+    description: Option<&str>,
+) -> Result<(), String> {
+    conn.execute(
+        "UPDATE agents SET name = ?1, description = ?2, updated_at = ?3 WHERE id = ?4",
+        params![name, description, now_str(), id],
+    )
+    .map_err(|e| format!("Failed to update agent info: {}", e))?;
+    Ok(())
+}
+
 pub fn remove_agent(conn: &Connection, id: &str) -> Result<(), String> {
     conn.execute(
         "DELETE FROM messages WHERE session_id IN (SELECT id FROM sessions WHERE agent_id = ?1)",

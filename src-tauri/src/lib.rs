@@ -35,6 +35,7 @@ pub fn run() {
             commands::agent::get_agent,
             commands::agent::create_agent,
             commands::agent::import_agent,
+            commands::agent::import_agent_from_remote,
             commands::agent::update_agent,
             commands::agent::remove_agent,
             // Model

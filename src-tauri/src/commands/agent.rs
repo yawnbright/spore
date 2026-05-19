@@ -2,9 +2,10 @@ use crate::db::DbConn;
 use crate::models::{Agent, AgentManifest};
 use crate::repository::agent_repo;
 use crate::services::agent_loader;
+use crate::services::remote_importer;
 use chrono::Utc;
-use tauri::{Manager, State};
 use std::fs;
+use tauri::{Manager, State};
 
 #[tauri::command]
 pub fn get_agents(db: State<'_, DbConn>) -> Result<Vec<Agent>, String> {
@@ -19,18 +20,44 @@ pub fn get_agent(db: State<'_, DbConn>, id: String) -> Result<Agent, String> {
 }
 
 #[tauri::command]
-pub fn import_agent(app: tauri::AppHandle, db: State<'_, DbConn>, dir_path: String) -> Result<Agent, String> {
+pub fn import_agent(
+    app: tauri::AppHandle,
+    db: State<'_, DbConn>,
+    dir_path: String,
+) -> Result<Agent, String> {
     let agents_dir = app
         .path()
         .app_data_dir()
         .map_err(|e| format!("获取数据目录失败: {}", e))?
         .join("agents");
 
-    fs::create_dir_all(&agents_dir)
-        .map_err(|e| format!("创建 agents 目录失败: {}", e))?;
+    fs::create_dir_all(&agents_dir).map_err(|e| format!("创建 agents 目录失败: {}", e))?;
 
     let workspace_base = agents_dir.to_string_lossy().to_string();
     let agent = agent_loader::import_agent(&dir_path, &workspace_base)?;
+
+    let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
+    agent_repo::upsert_agent(&conn, &agent)?;
+
+    Ok(agent)
+}
+
+#[tauri::command]
+pub fn import_agent_from_remote(
+    app: tauri::AppHandle,
+    db: State<'_, DbConn>,
+    url: String,
+) -> Result<Agent, String> {
+    let agents_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("获取数据目录失败: {}", e))?
+        .join("agents");
+
+    fs::create_dir_all(&agents_dir).map_err(|e| format!("创建 agents 目录失败: {}", e))?;
+
+    let workspace_base = agents_dir.to_string_lossy().to_string();
+    let agent = remote_importer::import_from_remote(&url, &workspace_base)?;
 
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
     agent_repo::upsert_agent(&conn, &agent)?;
@@ -66,18 +93,16 @@ pub fn create_agent(app: tauri::AppHandle, db: State<'_, DbConn>) -> Result<Agen
         .map_err(|e| format!("获取数据目录失败: {}", e))?
         .join("agents");
 
-    fs::create_dir_all(&agents_dir)
-        .map_err(|e| format!("创建 agents 目录失败: {}", e))?;
+    fs::create_dir_all(&agents_dir).map_err(|e| format!("创建 agents 目录失败: {}", e))?;
 
     let now = Utc::now();
     let agent_id = format!("agent-{}", now.timestamp());
     let agent_dir = agents_dir.join(&agent_id);
 
-    fs::create_dir_all(&agent_dir)
-        .map_err(|e| format!("创建 agent 目录失败: {}", e))?;
+    fs::create_dir_all(&agent_dir).map_err(|e| format!("创建 agent 目录失败: {}", e))?;
 
     let manifest = AgentManifest {
-        name: format!("New Agent"),
+        name: "New Agent".to_string(),
         description: Some("A new agent".to_string()),
         version: Some("0.1.0".to_string()),
         author: None,
@@ -95,8 +120,7 @@ pub fn create_agent(app: tauri::AppHandle, db: State<'_, DbConn>) -> Result<Agen
 
     let prompt_path = agent_dir.join("prompt.md");
     let default_prompt = format!("# {}\n\n在这里编写 Agent 的提示词...", manifest.name);
-    fs::write(&prompt_path, default_prompt)
-        .map_err(|e| format!("写入 prompt 失败: {}", e))?;
+    fs::write(&prompt_path, default_prompt).map_err(|e| format!("写入 prompt 失败: {}", e))?;
 
     let now_str = now.to_rfc3339();
     let agent = Agent {
@@ -120,7 +144,11 @@ pub fn create_agent(app: tauri::AppHandle, db: State<'_, DbConn>) -> Result<Agen
 }
 
 #[tauri::command]
-pub fn remove_agent(_app: tauri::AppHandle, db: State<'_, DbConn>, id: String) -> Result<(), String> {
+pub fn remove_agent(
+    _app: tauri::AppHandle,
+    db: State<'_, DbConn>,
+    id: String,
+) -> Result<(), String> {
     let agent = {
         let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
         agent_repo::get_agent(&conn, &id)?
@@ -133,8 +161,7 @@ pub fn remove_agent(_app: tauri::AppHandle, db: State<'_, DbConn>, id: String) -
 
     let workspace = std::path::Path::new(&agent.agent_dir);
     if workspace.exists() {
-        fs::remove_dir_all(workspace)
-            .map_err(|e| format!("删除工作区失败: {}", e))?;
+        fs::remove_dir_all(workspace).map_err(|e| format!("删除工作区失败: {}", e))?;
     }
 
     Ok(())

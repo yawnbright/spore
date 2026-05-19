@@ -1,4 +1,5 @@
 use crate::db::DbConn;
+use crate::models::AgentManifest;
 use crate::repository::agent_repo;
 use serde::Serialize;
 use std::fs;
@@ -183,7 +184,37 @@ pub fn write_workspace_file(
         fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {}", e))?;
     }
 
-    fs::write(&file_path, content).map_err(|e| format!("写入文件失败: {}", e))
+    fs::write(&file_path, &content).map_err(|e| format!("写入文件失败: {}", e))?;
+
+    // If the file is manifest.json, update agent info
+    if relative_path == "manifest.json" {
+        update_agent_from_manifest(&db, &agent_id, &agent_dir, &content)?;
+    }
+
+    Ok(())
+}
+
+/// Update agent info from manifest.json content
+fn update_agent_from_manifest(
+    db: &DbConn,
+    agent_id: &str,
+    _agent_dir: &str,
+    content: &str,
+) -> Result<(), String> {
+    let manifest: AgentManifest = serde_json::from_str(content)
+        .map_err(|e| format!("解析 manifest 失败: {}", e))?;
+
+    let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
+    
+    // Update agent name and description
+    agent_repo::update_agent_info(
+        &conn,
+        agent_id,
+        &manifest.name,
+        manifest.description.as_deref(),
+    )?;
+
+    Ok(())
 }
 
 #[tauri::command]

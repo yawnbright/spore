@@ -14,11 +14,13 @@ import { xml } from "@codemirror/lang-xml";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { SaveIcon, FileIcon, CircleIcon } from "lucide-vue-next";
 import { useTheme } from "@/composables/useTheme";
+import { convertFileSrc } from "@tauri-apps/api/core";
 
 const props = defineProps<{
   content: string;
   filePath: string | null;
   isDirty: boolean;
+  agentDir: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -27,6 +29,10 @@ const emit = defineEmits<{
 }>();
 
 const { theme } = useTheme();
+
+const IMAGE_EXTENSIONS = new Set([
+  "png", "jpg", "jpeg", "gif", "bmp", "ico", "webp",
+]);
 
 const BINARY_EXTENSIONS = new Set([
   "png", "jpg", "jpeg", "gif", "bmp", "ico", "webp", "svg",
@@ -45,6 +51,13 @@ const fileExtension = computed(() => {
 });
 
 const isBinary = computed(() => BINARY_EXTENSIONS.has(fileExtension.value));
+const isImage = computed(() => IMAGE_EXTENSIONS.has(fileExtension.value));
+
+const imageUrl = computed(() => {
+  if (!props.agentDir || !props.filePath) return null;
+  const fullPath = `${props.agentDir}/${props.filePath}`;
+  return convertFileSrc(fullPath, "asset");
+});
 
 const fileName = computed(() => {
   if (!props.filePath) return "";
@@ -128,6 +141,11 @@ function handleKeydown(event: KeyboardEvent) {
     emit("save");
   }
 }
+
+function handleImageError(event: Event) {
+  const img = event.target as HTMLImageElement;
+  img.style.display = "none";
+}
 </script>
 
 <template>
@@ -160,7 +178,21 @@ function handleKeydown(event: KeyboardEvent) {
     <div class="flex-1 overflow-hidden">
       <template v-if="filePath">
         <div
-          v-if="isBinary"
+          v-if="isImage && imageUrl"
+          class="flex h-full flex-col items-center justify-center bg-muted/30 p-4"
+        >
+          <div class="relative max-h-full max-w-full overflow-hidden rounded-lg border border-border shadow-sm">
+            <img
+              :src="imageUrl"
+              :alt="fileName"
+              class="max-h-[calc(100vh-200px)] max-w-full object-contain"
+              @error="handleImageError"
+            />
+          </div>
+          <p class="mt-3 text-xs text-muted-foreground">{{ fileName }}</p>
+        </div>
+        <div
+          v-else-if="isBinary"
           class="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground"
         >
           <FileIcon class="size-10 text-muted-foreground/50" />

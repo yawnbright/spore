@@ -217,6 +217,7 @@ onMounted(() => {
           :content="fileContent"
           :file-path="selectedPath"
           :is-dirty="isDirty"
+          :agent-dir="agent?.agent_dir ?? null"
           @update:content="updateContent"
           @save="saveFile"
         />

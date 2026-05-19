@@ -28,7 +28,7 @@ const route = useRoute();
 const { goBack } = useMobileNavigation();
 
 const agentId = route.params.agentId as string;
-const agent = ref<{ name: string; nickname?: string } | null>(null);
+const agent = ref<{ name: string; nickname?: string; agent_dir: string } | null>(null);
 const showFileTree = shallowRef(true);
 
 const {
@@ -357,6 +357,7 @@ onMounted(() => {
           :content="fileContent"
           :file-path="selectedPath"
           :is-dirty="isDirty"
+          :agent-dir="agent?.agent_dir ?? null"
           @update:content="updateContent"
           @save="saveFile"
         />

@@ -143,6 +143,10 @@ struct ChatStreamEndPayload {
 // ── Helpers ──
 
 fn build_message_content(text: &str, attachments: &[crate::models::Attachment]) -> ChatContent {
+    if attachments.is_empty() {
+        return ChatContent::Text(text.to_string());
+    }
+
     let image_parts: Vec<ContentPart> = attachments
         .iter()
         .filter(|a| a.mime_type.starts_with("image/"))
@@ -158,13 +162,34 @@ fn build_message_content(text: &str, attachments: &[crate::models::Attachment]) 
         })
         .collect();
 
+    // Build attachment info text
+    let attachment_info: Vec<String> = attachments
+        .iter()
+        .map(|a| {
+            format!(
+                "- {} (类型: {}, 大小: {} 字节, 路径: {})",
+                a.name, a.mime_type, a.size, a.file_path
+            )
+        })
+        .collect();
+
+    let full_text = if attachment_info.is_empty() {
+        text.to_string()
+    } else {
+        format!(
+            "{}\n\n[附件信息]\n{}",
+            text,
+            attachment_info.join("\n")
+        )
+    };
+
     if image_parts.is_empty() {
-        ChatContent::Text(text.to_string())
+        ChatContent::Text(full_text)
     } else {
         let mut parts = image_parts;
         parts.push(ContentPart {
             part_type: "text".to_string(),
-            text: Some(text.to_string()),
+            text: Some(full_text),
             image_url: None,
         });
         ChatContent::Parts(parts)

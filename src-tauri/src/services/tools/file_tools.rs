@@ -285,6 +285,71 @@ fn search_recursive(
     }
 }
 
+// ── copy_file ──
+
+fn handle_copy_file(agent_dir: &str, args: &Value) -> ToolResult {
+    let source = match get_string_arg(args, "source") {
+        Ok(s) => s,
+        Err(e) => return ToolResult { content: e, is_error: true },
+    };
+    let destination = match get_string_arg(args, "destination") {
+        Ok(d) => d,
+        Err(e) => return ToolResult { content: e, is_error: true },
+    };
+
+    // Validate source path is absolute
+    let source_path = Path::new(&source);
+    if !source_path.is_absolute() {
+        return ToolResult {
+            content: "源路径必须是绝对路径".to_string(),
+            is_error: true,
+        };
+    }
+
+    // Check source file exists
+    if !source_path.exists() {
+        return ToolResult {
+            content: "源文件不存在".to_string(),
+            is_error: true,
+        };
+    }
+
+    if source_path.is_dir() {
+        return ToolResult {
+            content: "不能拷贝目录，只能拷贝文件".to_string(),
+            is_error: true,
+        };
+    }
+
+    // Resolve destination path within workspace
+    let dest_path = match safe_resolve(agent_dir, &destination) {
+        Ok(p) => p,
+        Err(e) => return ToolResult { content: e, is_error: true },
+    };
+
+    // Ensure parent directory exists
+    if let Some(parent) = dest_path.parent() {
+        if let Err(e) = fs::create_dir_all(parent) {
+            return ToolResult {
+                content: format!("创建目标目录失败: {}", e),
+                is_error: true,
+            };
+        }
+    }
+
+    // Copy file
+    match fs::copy(source_path, &dest_path) {
+        Ok(bytes) => ToolResult {
+            content: format!("已拷贝 {} 字节到 {}", bytes, destination),
+            is_error: false,
+        },
+        Err(e) => ToolResult {
+            content: format!("拷贝失败: {}", e),
+            is_error: true,
+        },
+    }
+}
+
 // ── Registration ──
 
 pub fn register_tools(registry: &mut ToolRegistry) {
@@ -369,5 +434,28 @@ pub fn register_tools(registry: &mut ToolRegistry) {
             }),
         },
         handler: Some(handle_search_files),
+    });
+
+    registry.register(ToolDefinition {
+        tool_type: "function".to_string(),
+        function: ToolFunction {
+            name: "copy_file".to_string(),
+            description: "将文件从绝对路径拷贝到工作区中。用于保存用户上传的附件等场景。".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "required": ["source", "destination"],
+                "properties": {
+                    "source": {
+                        "type": "string",
+                        "description": "源文件的绝对路径"
+                    },
+                    "destination": {
+                        "type": "string",
+                        "description": "相对于工作区根目录的目标路径"
+                    }
+                }
+            }),
+        },
+        handler: Some(handle_copy_file),
     });
 }

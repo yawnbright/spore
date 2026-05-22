@@ -21,6 +21,7 @@ export function provideDesktopNavigation() {
   const currentView = shallowRef<ViewMode>("chat");
   const currentSessionId = shallowRef<string | null>(null);
   const currentAgentId = shallowRef<string | null>(null);
+  const previousSessionId = shallowRef<string | null>(null);
 
   function navigateToChat(sessionId: string) {
     currentSessionId.value = sessionId;
@@ -35,31 +36,43 @@ export function provideDesktopNavigation() {
   }
 
   function navigateToPersonalPage(agentId: string) {
+    previousSessionId.value = currentSessionId.value;
     currentAgentId.value = agentId;
     currentSessionId.value = null;
     currentView.value = "personalPage";
   }
 
   function navigateToWorkspace(agentId: string) {
+    previousSessionId.value = currentSessionId.value;
     currentAgentId.value = agentId;
     currentSessionId.value = null;
     currentView.value = "workspace";
   }
 
   function navigateToModelSettings() {
+    previousSessionId.value = currentSessionId.value;
     currentView.value = "modelSettings";
   }
 
   function navigateToUserSettings() {
+    previousSessionId.value = currentSessionId.value;
     currentView.value = "userSettings";
   }
 
   function navigateToAbout() {
+    previousSessionId.value = currentSessionId.value;
     currentView.value = "about";
   }
 
   function navigateBack() {
-    currentView.value = "chat";
+    if (previousSessionId.value) {
+      currentSessionId.value = previousSessionId.value;
+      currentAgentId.value = null;
+      previousSessionId.value = null;
+      currentView.value = "chat";
+    } else {
+      currentView.value = "chat";
+    }
   }
 
   const context: DesktopNavigationContext = {

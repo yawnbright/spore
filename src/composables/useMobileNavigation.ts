@@ -6,7 +6,7 @@ interface MobileNavigationContext {
   openDrawer: () => void;
   closeDrawer: () => void;
   toggleDrawer: () => void;
-  navigateToChat: (sessionId: string) => void;
+  navigateToChat: (sessionId: string, replace?: boolean) => void;
   navigateToAgent: (agentId: string) => void;
   navigateToWorkspace: (agentId: string) => void;
   navigateToPersonalPage: (agentId: string) => void;
@@ -34,9 +34,13 @@ export function provideMobileNavigation() {
     isDrawerOpen.value = !isDrawerOpen.value;
   }
 
-  function navigateToChat(sessionId: string) {
+  function navigateToChat(sessionId: string, replace: boolean = false) {
     closeDrawer();
-    router.push(`/mobile/chat/${sessionId}`);
+    if (replace) {
+      router.replace(`/mobile/chat/${sessionId}`);
+    } else {
+      router.push(`/mobile/chat/${sessionId}`);
+    }
   }
 
   function navigateToAgent(agentId: string) {

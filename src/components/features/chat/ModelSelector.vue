@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
-import { SettingsIcon, CheckIcon, ChevronDownIcon, BotIcon } from "lucide-vue-next";
+import { SettingsIcon, CheckIcon, ChevronDownIcon } from "lucide-vue-next";
 import { useProviderStore, useSessionStore, useAgentStore } from "@/stores";
 import { cn } from "@/lib/utils";
 import type { PresetModel } from "@/types";

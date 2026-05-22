@@ -1,33 +1,53 @@
 use super::{RemoteRepository, RepoInfo};
 use flate2::read::GzDecoder;
+use serde::Deserialize;
 use std::path::Path;
 use tar::Archive;
 
 pub struct GithubImporter;
 
+#[derive(Deserialize)]
+struct RepoResponse {
+    default_branch: String,
+}
+
+/// Fetch the default branch name from GitHub API
+fn fetch_default_branch(repo_info: &RepoInfo) -> Result<String, String> {
+    let api_url = format!(
+        "https://api.github.com/repos/{}/{}",
+        repo_info.owner, repo_info.repo
+    );
+
+    let client = reqwest::blocking::Client::new();
+    let response = client
+        .get(&api_url)
+        .header("User-Agent", "spore-agent-platform")
+        .send()
+        .map_err(|e| format!("获取仓库信息失败: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("获取仓库信息失败: HTTP {}", response.status()));
+    }
+
+    let repo: RepoResponse = response
+        .json()
+        .map_err(|e| format!("解析仓库信息失败: {}", e))?;
+
+    Ok(repo.default_branch)
+}
+
 impl RemoteRepository for GithubImporter {
     fn download_and_extract(&self, repo_info: &RepoInfo, dest_dir: &Path) -> Result<(), String> {
+        let branch = fetch_default_branch(repo_info)?;
         let url = format!(
-            "https://github.com/{}/{}/archive/refs/heads/main.tar.gz",
-            repo_info.owner, repo_info.repo
+            "https://github.com/{}/{}/archive/refs/heads/{}.tar.gz",
+            repo_info.owner, repo_info.repo, branch
         );
 
         let response = reqwest::blocking::get(&url).map_err(|e| format!("下载仓库失败: {}", e))?;
 
         if !response.status().is_success() {
-            // Try master branch if main fails
-            let url_master = format!(
-                "https://github.com/{}/{}/archive/refs/heads/master.tar.gz",
-                repo_info.owner, repo_info.repo
-            );
-            let response_master =
-                reqwest::blocking::get(&url_master).map_err(|e| format!("下载仓库失败: {}", e))?;
-
-            if !response_master.status().is_success() {
-                return Err(format!("下载仓库失败: HTTP {}", response_master.status()));
-            }
-
-            return extract_tar_gz(response_master, dest_dir);
+            return Err(format!("下载仓库失败: HTTP {}", response.status()));
         }
 
         extract_tar_gz(response, dest_dir)

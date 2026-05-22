@@ -1,4 +1,5 @@
 use base64::Engine;
+use chrono::Local;
 use futures::StreamExt;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -176,11 +177,7 @@ fn build_message_content(text: &str, attachments: &[crate::models::Attachment]) 
     let full_text = if attachment_info.is_empty() {
         text.to_string()
     } else {
-        format!(
-            "{}\n\n[附件信息]\n{}",
-            text,
-            attachment_info.join("\n")
-        )
+        format!("{}\n\n[附件信息]\n{}", text, attachment_info.join("\n"))
     };
 
     if image_parts.is_empty() {
@@ -526,6 +523,21 @@ pub async fn stream_chat(
     chat_messages.push(ChatMessage {
         role: "user".to_string(),
         content: Some(build_message_content(&user_content, &new_user_attachments)),
+        tool_calls: None,
+        tool_call_id: None,
+        name: None,
+        reasoning_content: None,
+    });
+
+    // Add trailing context message with current time
+    let now = Local::now();
+    let time_str = now.format("%Y-%m-%d %H:%M:%S").to_string();
+    chat_messages.push(ChatMessage {
+        role: "system".to_string(),
+        content: Some(ChatContent::Text(format!(
+            "# 当前上下文\n\n当前时间: {}",
+            time_str
+        ))),
         tool_calls: None,
         tool_call_id: None,
         name: None,

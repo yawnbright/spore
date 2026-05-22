@@ -1,8 +1,9 @@
-use super::{RemoteRepository, RepoInfo};
 use flate2::read::GzDecoder;
 use serde::Deserialize;
 use std::path::Path;
 use tar::Archive;
+
+use super::RepoInfo;
 
 pub struct GithubImporter;
 
@@ -12,17 +13,18 @@ struct RepoResponse {
 }
 
 /// Fetch the default branch name from GitHub API
-fn fetch_default_branch(repo_info: &RepoInfo) -> Result<String, String> {
+async fn fetch_default_branch(repo_info: &RepoInfo) -> Result<String, String> {
     let api_url = format!(
         "https://api.github.com/repos/{}/{}",
         repo_info.owner, repo_info.repo
     );
 
-    let client = reqwest::blocking::Client::new();
+    let client = reqwest::Client::new();
     let response = client
         .get(&api_url)
         .header("User-Agent", "spore-agent-platform")
         .send()
+        .await
         .map_err(|e| format!("获取仓库信息失败: {}", e))?;
 
     if !response.status().is_success() {
@@ -31,35 +33,14 @@ fn fetch_default_branch(repo_info: &RepoInfo) -> Result<String, String> {
 
     let repo: RepoResponse = response
         .json()
+        .await
         .map_err(|e| format!("解析仓库信息失败: {}", e))?;
 
     Ok(repo.default_branch)
 }
 
-impl RemoteRepository for GithubImporter {
-    fn download_and_extract(&self, repo_info: &RepoInfo, dest_dir: &Path) -> Result<(), String> {
-        let branch = fetch_default_branch(repo_info)?;
-        let url = format!(
-            "https://github.com/{}/{}/archive/refs/heads/{}.tar.gz",
-            repo_info.owner, repo_info.repo, branch
-        );
-
-        let response = reqwest::blocking::get(&url).map_err(|e| format!("下载仓库失败: {}", e))?;
-
-        if !response.status().is_success() {
-            return Err(format!("下载仓库失败: HTTP {}", response.status()));
-        }
-
-        extract_tar_gz(response, dest_dir)
-    }
-}
-
-fn extract_tar_gz(response: reqwest::blocking::Response, dest_dir: &Path) -> Result<(), String> {
-    let bytes = response
-        .bytes()
-        .map_err(|e| format!("读取响应失败: {}", e))?;
-
-    let decoder = GzDecoder::new(bytes.as_ref());
+fn extract_tar_gz(bytes: &[u8], dest_dir: &Path) -> Result<(), String> {
+    let decoder = GzDecoder::new(bytes);
     let mut archive = Archive::new(decoder);
 
     archive
@@ -69,17 +50,53 @@ fn extract_tar_gz(response: reqwest::blocking::Response, dest_dir: &Path) -> Res
     Ok(())
 }
 
+impl GithubImporter {
+    /// Download and extract a GitHub repository archive
+    pub async fn download_and_extract_async(
+        &self,
+        repo_info: &RepoInfo,
+        dest_dir: &Path,
+    ) -> Result<(), String> {
+        let branch = fetch_default_branch(repo_info).await?;
+        let url = format!(
+            "https://github.com/{}/{}/archive/refs/heads/{}.tar.gz",
+            repo_info.owner, repo_info.repo, branch
+        );
+
+        let client = reqwest::Client::new();
+        let response = client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| format!("下载仓库失败: {}", e))?;
+
+        if !response.status().is_success() {
+            return Err(format!("下载仓库失败: HTTP {}", response.status()));
+        }
+
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| format!("读取响应失败: {}", e))?;
+
+        let dest_dir = dest_dir.to_path_buf();
+        tokio::task::spawn_blocking(move || extract_tar_gz(&bytes, &dest_dir))
+            .await
+            .map_err(|e| format!("解压任务失败: {}", e))?
+    }
+}
+
 /// Parse a GitHub URL into owner/repo
 pub fn parse_url(url: &str) -> Result<RepoInfo, String> {
     let url = url.trim_end_matches('/');
 
     // Handle various GitHub URL formats
-    let path = if url.starts_with("https://github.com/") {
-        url.strip_prefix("https://github.com/").unwrap()
-    } else if url.starts_with("http://github.com/") {
-        url.strip_prefix("http://github.com/").unwrap()
-    } else if url.starts_with("github.com/") {
-        url.strip_prefix("github.com/").unwrap()
+    let path = if let Some(path) = url.strip_prefix("https://github.com/") {
+        path
+    } else if let Some(path) = url.strip_prefix("http://github.com/") {
+        path
+    } else if let Some(path) = url.strip_prefix("github.com/") {
+        path
     } else {
         return Err("不支持的 GitHub URL 格式".to_string());
     };

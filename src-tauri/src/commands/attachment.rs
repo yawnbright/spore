@@ -2,10 +2,10 @@ use crate::db::DbConn;
 use crate::models::Attachment;
 use crate::repository::message_repo;
 use tauri::{Manager, State};
-use std::fs;
+use tokio::fs;
 
 #[tauri::command]
-pub fn save_attachment(
+pub async fn save_attachment(
     app: tauri::AppHandle,
     db: State<'_, DbConn>,
     message_id: String,
@@ -22,10 +22,12 @@ pub fn save_attachment(
     let id = uuid::Uuid::new_v4().to_string();
     let att_dir = attachments_dir.join(&id);
     fs::create_dir_all(&att_dir)
+        .await
         .map_err(|e| format!("创建附件目录失败: {}", e))?;
 
     let file_path = att_dir.join(&name);
     fs::write(&file_path, &data)
+        .await
         .map_err(|e| format!("写入附件文件失败: {}", e))?;
 
     let size = data.len() as i64;

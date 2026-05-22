@@ -1,11 +1,11 @@
 use crate::db::DbConn;
 use crate::models::{Agent, AgentManifest};
 use crate::repository::agent_repo;
-use crate::services::agent_loader;
-use crate::services::remote_importer;
+use crate::services::{agent_loader, remote_importer};
 use chrono::Utc;
-use std::fs;
+use std::path::Path;
 use tauri::{Manager, State};
+use tokio::fs;
 
 #[tauri::command]
 pub fn get_agents(db: State<'_, DbConn>) -> Result<Vec<Agent>, String> {
@@ -20,7 +20,7 @@ pub fn get_agent(db: State<'_, DbConn>, id: String) -> Result<Agent, String> {
 }
 
 #[tauri::command]
-pub fn import_agent(
+pub async fn import_agent(
     app: tauri::AppHandle,
     db: State<'_, DbConn>,
     dir_path: String,
@@ -31,10 +31,12 @@ pub fn import_agent(
         .map_err(|e| format!("获取数据目录失败: {}", e))?
         .join("agents");
 
-    fs::create_dir_all(&agents_dir).map_err(|e| format!("创建 agents 目录失败: {}", e))?;
+    fs::create_dir_all(&agents_dir)
+        .await
+        .map_err(|e| format!("创建 agents 目录失败: {}", e))?;
 
     let workspace_base = agents_dir.to_string_lossy().to_string();
-    let agent = agent_loader::import_agent(&dir_path, &workspace_base)?;
+    let agent = agent_loader::import_agent(&dir_path, &workspace_base).await?;
 
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
     agent_repo::upsert_agent(&conn, &agent)?;
@@ -43,7 +45,7 @@ pub fn import_agent(
 }
 
 #[tauri::command]
-pub fn import_agent_from_remote(
+pub async fn import_agent_from_remote(
     app: tauri::AppHandle,
     db: State<'_, DbConn>,
     url: String,
@@ -54,10 +56,12 @@ pub fn import_agent_from_remote(
         .map_err(|e| format!("获取数据目录失败: {}", e))?
         .join("agents");
 
-    fs::create_dir_all(&agents_dir).map_err(|e| format!("创建 agents 目录失败: {}", e))?;
+    fs::create_dir_all(&agents_dir)
+        .await
+        .map_err(|e| format!("创建 agents 目录失败: {}", e))?;
 
     let workspace_base = agents_dir.to_string_lossy().to_string();
-    let agent = remote_importer::import_from_remote(&url, &workspace_base)?;
+    let agent = remote_importer::import_from_remote(&url, &workspace_base).await?;
 
     let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
     agent_repo::upsert_agent(&conn, &agent)?;
@@ -86,20 +90,24 @@ pub fn update_agent(
 }
 
 #[tauri::command]
-pub fn create_agent(app: tauri::AppHandle, db: State<'_, DbConn>) -> Result<Agent, String> {
+pub async fn create_agent(app: tauri::AppHandle, db: State<'_, DbConn>) -> Result<Agent, String> {
     let agents_dir = app
         .path()
         .app_data_dir()
         .map_err(|e| format!("获取数据目录失败: {}", e))?
         .join("agents");
 
-    fs::create_dir_all(&agents_dir).map_err(|e| format!("创建 agents 目录失败: {}", e))?;
+    fs::create_dir_all(&agents_dir)
+        .await
+        .map_err(|e| format!("创建 agents 目录失败: {}", e))?;
 
     let now = Utc::now();
     let agent_id = format!("agent-{}", now.timestamp());
     let agent_dir = agents_dir.join(&agent_id);
 
-    fs::create_dir_all(&agent_dir).map_err(|e| format!("创建 agent 目录失败: {}", e))?;
+    fs::create_dir_all(&agent_dir)
+        .await
+        .map_err(|e| format!("创建 agent 目录失败: {}", e))?;
 
     let manifest = AgentManifest {
         name: "New Agent".to_string(),
@@ -116,11 +124,14 @@ pub fn create_agent(app: tauri::AppHandle, db: State<'_, DbConn>) -> Result<Agen
 
     let manifest_path = agent_dir.join("manifest.json");
     fs::write(&manifest_path, manifest_content)
+        .await
         .map_err(|e| format!("写入 manifest 失败: {}", e))?;
 
     let prompt_path = agent_dir.join("prompt.md");
     let default_prompt = format!("# {}\n\n在这里编写 Agent 的提示词...", manifest.name);
-    fs::write(&prompt_path, default_prompt).map_err(|e| format!("写入 prompt 失败: {}", e))?;
+    fs::write(&prompt_path, default_prompt)
+        .await
+        .map_err(|e| format!("写入 prompt 失败: {}", e))?;
 
     let now_str = now.to_rfc3339();
     let agent = Agent {
@@ -144,7 +155,7 @@ pub fn create_agent(app: tauri::AppHandle, db: State<'_, DbConn>) -> Result<Agen
 }
 
 #[tauri::command]
-pub fn remove_agent(
+pub async fn remove_agent(
     _app: tauri::AppHandle,
     db: State<'_, DbConn>,
     id: String,
@@ -159,9 +170,11 @@ pub fn remove_agent(
         agent_repo::remove_agent(&conn, &id)?;
     }
 
-    let workspace = std::path::Path::new(&agent.agent_dir);
+    let workspace = Path::new(&agent.agent_dir);
     if workspace.exists() {
-        fs::remove_dir_all(workspace).map_err(|e| format!("删除工作区失败: {}", e))?;
+        fs::remove_dir_all(workspace)
+            .await
+            .map_err(|e| format!("删除工作区失败: {}", e))?;
     }
 
     Ok(())

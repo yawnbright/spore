@@ -143,25 +143,29 @@ struct ChatStreamEndPayload {
 
 // ── Helpers ──
 
-fn build_message_content(text: &str, attachments: &[crate::models::Attachment]) -> ChatContent {
+async fn build_message_content(text: &str, attachments: &[crate::models::Attachment]) -> ChatContent {
     if attachments.is_empty() {
         return ChatContent::Text(text.to_string());
     }
 
-    let image_parts: Vec<ContentPart> = attachments
-        .iter()
-        .filter(|a| a.mime_type.starts_with("image/"))
-        .filter_map(|a| {
-            let file_bytes = std::fs::read(&a.file_path).ok()?;
-            let encoded = base64::engine::general_purpose::STANDARD.encode(&file_bytes);
-            let data_uri = format!("data:{};base64,{}", a.mime_type, encoded);
-            Some(ContentPart {
-                part_type: "image_url".to_string(),
-                text: None,
-                image_url: Some(ImageUrl { url: data_uri }),
-            })
-        })
-        .collect();
+    // Read image files asynchronously
+    let mut image_parts: Vec<ContentPart> = Vec::new();
+    for a in attachments {
+        if a.mime_type.starts_with("image/") {
+            let file_path = std::path::Path::new(&a.file_path);
+            let mime_type = a.mime_type.clone();
+            
+            if let Ok(file_bytes) = tokio::fs::read(file_path).await {
+                let encoded = base64::engine::general_purpose::STANDARD.encode(&file_bytes);
+                let data_uri = format!("data:{};base64,{}", mime_type, encoded);
+                image_parts.push(ContentPart {
+                    part_type: "image_url".to_string(),
+                    text: None,
+                    image_url: Some(ImageUrl { url: data_uri }),
+                });
+            }
+        }
+    }
 
     // Build attachment info text
     let attachment_info: Vec<String> = attachments
@@ -194,7 +198,7 @@ fn build_message_content(text: &str, attachments: &[crate::models::Attachment]) 
 }
 
 /// Build ChatMessage from MessagePart history for LLM context
-fn build_chat_message_from_parts(
+async fn build_chat_message_from_parts(
     role: &str,
     parts: &[MessagePart],
     attachments: &[crate::models::Attachment],
@@ -246,7 +250,7 @@ fn build_chat_message_from_parts(
     };
 
     let content = if text_content.is_empty() && !attachments.is_empty() {
-        build_message_content("", attachments)
+        build_message_content("", attachments).await
     } else if text_content.is_empty() {
         return ChatMessage {
             role: role.to_string(),
@@ -257,7 +261,7 @@ fn build_chat_message_from_parts(
             reasoning_content,
         };
     } else {
-        build_message_content(&text_content, attachments)
+        build_message_content(&text_content, attachments).await
     };
 
     ChatMessage {
@@ -412,7 +416,8 @@ pub async fn stream_chat(
     user_content: String,
     attachment_ids: Vec<String>,
 ) -> Result<(), String> {
-    let (base_url, api_key, model_name, system_prompt, history, agent_dir) = {
+    // Step 1: Get session and provider info from database
+    let (base_url, api_key, model_name, agent_info, history) = {
         let db = app.state::<DbConn>();
         let conn = db.0.lock().map_err(|e| format!("Lock error: {}", e))?;
 
@@ -429,39 +434,40 @@ pub async fn stream_chat(
             .ok_or("No API key configured for this provider")?;
         let base_url = provider.base_url;
 
-        // Build system prompt (base + agent-specific)
-        let (system_prompt, agent_dir) = if let Some(agent_id) = &session.agent_id {
+        // Get agent info if available (manifest_path, agent_dir, manifest.prompt)
+        let agent_info = if let Some(agent_id) = &session.agent_id {
             let agent = agent_repo::get_agent(&conn, agent_id)?;
-            let manifest_content = std::fs::read_to_string(&agent.manifest_path)
-                .map_err(|e| format!("Failed to read manifest: {}", e))?;
-            let manifest: crate::models::agent::AgentManifest =
-                serde_json::from_str(&manifest_content)
-                    .map_err(|e| format!("Failed to parse manifest: {}", e))?;
-
-            let prompt = crate::services::prompt_builder::build_system_prompt(
-                &app,
-                Some(&agent.agent_dir),
-                manifest.prompt.as_deref(),
-            )?;
-            (prompt, Some(agent.agent_dir))
+            Some((agent.manifest_path, agent.agent_dir))
         } else {
-            (
-                crate::services::prompt_builder::build_system_prompt(&app, None, None)?,
-                None,
-            )
+            None
         };
 
         // Get message history
         let messages = message_repo::get_messages(&conn, &session_id)?;
 
-        (
-            base_url,
-            api_key,
-            model_name,
-            system_prompt,
-            messages,
-            agent_dir,
+        (base_url, api_key, model_name, agent_info, messages)
+    };
+
+    // Step 2: Build system prompt (file I/O outside of mutex)
+    let (system_prompt, agent_dir) = if let Some((manifest_path, agent_dir)) = &agent_info {
+        let manifest_content = tokio::fs::read_to_string(
+            std::path::Path::new(manifest_path),
         )
+        .await
+        .map_err(|e| format!("Failed to read manifest: {}", e))?;
+        let manifest: crate::models::agent::AgentManifest =
+            serde_json::from_str(&manifest_content)
+                .map_err(|e| format!("Failed to parse manifest: {}", e))?;
+
+        let prompt = crate::services::prompt_builder::build_system_prompt(
+            &app,
+            Some(agent_dir),
+            manifest.prompt.as_deref(),
+        )
+        .await?;
+        (prompt, Some(agent_dir.clone()))
+    } else {
+        (crate::services::prompt_builder::build_system_prompt(&app, None, None).await?, None)
     };
 
     // Build messages array
@@ -490,7 +496,7 @@ pub async fn stream_chat(
             &msg.role,
             &msg.parts,
             &msg.attachments,
-        ));
+        ).await);
 
         // Add tool result messages
         for part in &msg.parts {
@@ -522,7 +528,7 @@ pub async fn stream_chat(
 
     chat_messages.push(ChatMessage {
         role: "user".to_string(),
-        content: Some(build_message_content(&user_content, &new_user_attachments)),
+        content: Some(build_message_content(&user_content, &new_user_attachments).await),
         tool_calls: None,
         tool_call_id: None,
         name: None,

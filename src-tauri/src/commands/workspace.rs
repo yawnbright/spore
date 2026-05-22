@@ -2,9 +2,9 @@ use crate::db::DbConn;
 use crate::models::AgentManifest;
 use crate::repository::agent_repo;
 use serde::Serialize;
-use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::State;
+use tokio::fs;
 
 #[derive(Serialize, Clone)]
 pub struct FileEntry {
@@ -14,7 +14,7 @@ pub struct FileEntry {
     pub children: Option<Vec<FileEntry>>,
 }
 
-/// Resolve and validate a relative path for an existing file/dir within an agent's workspace.
+/// Resolve and validate a relative path for an existing file/dir within a workspace.
 /// Uses canonicalize to prevent symlink-based traversal.
 fn resolve_existing_path(agent_dir: &str, relative_path: &str) -> Result<PathBuf, String> {
     if relative_path.contains("..") {
@@ -79,13 +79,14 @@ fn get_agent_dir(db: &DbConn, agent_id: &str) -> Result<String, String> {
     Ok(agent.agent_dir)
 }
 
-fn build_file_tree(dir: &Path, base: &Path) -> Result<Vec<FileEntry>, String> {
+async fn build_file_tree(dir: &Path, base: &Path) -> Result<Vec<FileEntry>, String> {
     let mut entries: Vec<FileEntry> = Vec::new();
 
-    let read_dir = fs::read_dir(dir).map_err(|e| format!("读取目录失败: {}", e))?;
+    let mut read_dir = fs::read_dir(dir)
+        .await
+        .map_err(|e| format!("读取目录失败: {}", e))?;
 
-    for entry in read_dir {
-        let entry = entry.map_err(|e| format!("读取条目失败: {}", e))?;
+    while let Some(entry) = read_dir.next_entry().await.map_err(|e| format!("读取条目失败: {}", e))? {
         let name = entry.file_name().to_string_lossy().to_string();
 
         // Skip hidden files/dirs
@@ -101,10 +102,11 @@ fn build_file_tree(dir: &Path, base: &Path) -> Result<Vec<FileEntry>, String> {
 
         let metadata = entry
             .metadata()
+            .await
             .map_err(|e| format!("读取元数据失败: {}", e))?;
 
         if metadata.is_dir() {
-            let children = build_file_tree(&path, base)?;
+            let children = Box::pin(build_file_tree(&path, base)).await?;
             entries.push(FileEntry {
                 name,
                 relative_path,
@@ -134,7 +136,7 @@ fn build_file_tree(dir: &Path, base: &Path) -> Result<Vec<FileEntry>, String> {
 }
 
 #[tauri::command]
-pub fn list_workspace_files(
+pub async fn list_workspace_files(
     db: State<'_, DbConn>,
     agent_id: String,
 ) -> Result<Vec<FileEntry>, String> {
@@ -145,11 +147,11 @@ pub fn list_workspace_files(
         return Ok(Vec::new());
     }
 
-    build_file_tree(base, base)
+    build_file_tree(base, base).await
 }
 
 #[tauri::command]
-pub fn read_workspace_file(
+pub async fn read_workspace_file(
     db: State<'_, DbConn>,
     agent_id: String,
     relative_path: String,
@@ -165,11 +167,13 @@ pub fn read_workspace_file(
         return Err("不能读取目录".to_string());
     }
 
-    fs::read_to_string(&file_path).map_err(|e| format!("读取文件失败: {}", e))
+    fs::read_to_string(&file_path)
+        .await
+        .map_err(|e| format!("读取文件失败: {}", e))
 }
 
 #[tauri::command]
-pub fn write_workspace_file(
+pub async fn write_workspace_file(
     db: State<'_, DbConn>,
     agent_id: String,
     relative_path: String,
@@ -181,10 +185,14 @@ pub fn write_workspace_file(
 
     // Ensure parent directory exists
     if let Some(parent) = file_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {}", e))?;
+        fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("创建目录失败: {}", e))?;
     }
 
-    fs::write(&file_path, &content).map_err(|e| format!("写入文件失败: {}", e))?;
+    fs::write(&file_path, &content)
+        .await
+        .map_err(|e| format!("写入文件失败: {}", e))?;
 
     // If the file is manifest.json, update agent info
     if relative_path == "manifest.json" {
@@ -218,7 +226,7 @@ fn update_agent_from_manifest(
 }
 
 #[tauri::command]
-pub fn create_workspace_item(
+pub async fn create_workspace_item(
     db: State<'_, DbConn>,
     agent_id: String,
     relative_path: String,
@@ -232,20 +240,26 @@ pub fn create_workspace_item(
     }
 
     if is_directory {
-        fs::create_dir_all(&item_path).map_err(|e| format!("创建目录失败: {}", e))?;
+        fs::create_dir_all(&item_path)
+            .await
+            .map_err(|e| format!("创建目录失败: {}", e))?;
     } else {
         // Ensure parent directory exists
         if let Some(parent) = item_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {}", e))?;
+            fs::create_dir_all(parent)
+                .await
+                .map_err(|e| format!("创建目录失败: {}", e))?;
         }
-        fs::write(&item_path, "").map_err(|e| format!("创建文件失败: {}", e))?;
+        fs::write(&item_path, "")
+            .await
+            .map_err(|e| format!("创建文件失败: {}", e))?;
     }
 
     Ok(())
 }
 
 #[tauri::command]
-pub fn delete_workspace_item(
+pub async fn delete_workspace_item(
     db: State<'_, DbConn>,
     agent_id: String,
     relative_path: String,
@@ -266,16 +280,20 @@ pub fn delete_workspace_item(
     }
 
     if item_path.is_dir() {
-        fs::remove_dir_all(&item_path).map_err(|e| format!("删除目录失败: {}", e))?;
+        fs::remove_dir_all(&item_path)
+            .await
+            .map_err(|e| format!("删除目录失败: {}", e))?;
     } else {
-        fs::remove_file(&item_path).map_err(|e| format!("删除文件失败: {}", e))?;
+        fs::remove_file(&item_path)
+            .await
+            .map_err(|e| format!("删除文件失败: {}", e))?;
     }
 
     Ok(())
 }
 
 #[tauri::command]
-pub fn rename_workspace_item(
+pub async fn rename_workspace_item(
     db: State<'_, DbConn>,
     agent_id: String,
     old_path: String,
@@ -293,5 +311,7 @@ pub fn rename_workspace_item(
         return Err("目标路径已存在同名文件或目录".to_string());
     }
 
-    fs::rename(&old_item, &new_item).map_err(|e| format!("重命名失败: {}", e))
+    fs::rename(&old_item, &new_item)
+        .await
+        .map_err(|e| format!("重命名失败: {}", e))
 }

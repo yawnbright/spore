@@ -31,28 +31,24 @@ impl Drop for TempDir {
     }
 }
 
-/// Trait for remote repository importers
-pub trait RemoteRepository {
-    /// Download the repository archive and extract to the given directory
-    fn download_and_extract(&self, repo_info: &RepoInfo, dest_dir: &Path) -> Result<(), String>;
-}
-
 /// Parse a GitHub URL into owner/repo
 pub fn parse_github_url(url: &str) -> Result<RepoInfo, String> {
     github::parse_url(url)
 }
 
-/// Import an agent from a remote repository URL
-pub fn import_from_remote(url: &str, workspace_base: &str) -> Result<crate::models::Agent, String> {
+/// Import an agent from a remote repository URL (async version)
+pub async fn import_from_remote(url: &str, workspace_base: &str) -> Result<crate::models::Agent, String> {
     let repo_info = parse_github_url(url)?;
 
     // Use workspace_base's parent as the temp directory base
     let base_dir = Path::new(workspace_base);
     let temp_dir = TempDir::new(base_dir)?;
 
-    // Download and extract
+    // Download and extract using async method
     let importer = github::GithubImporter;
-    importer.download_and_extract(&repo_info, temp_dir.path())?;
+    importer
+        .download_and_extract_async(&repo_info, temp_dir.path())
+        .await?;
 
     // Find the extracted directory (GitHub archives contain a single root directory)
     let entries: Vec<_> = std::fs::read_dir(temp_dir.path())
@@ -69,7 +65,7 @@ pub fn import_from_remote(url: &str, workspace_base: &str) -> Result<crate::mode
 
     // Import the agent using the existing agent_loader
     let agent =
-        crate::services::agent_loader::import_agent(&source_dir.to_string_lossy(), workspace_base)?;
+        crate::services::agent_loader::import_agent(&source_dir.to_string_lossy(), workspace_base).await?;
 
     // temp_dir is automatically cleaned up when it goes out of scope
 

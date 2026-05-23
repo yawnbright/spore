@@ -4,6 +4,7 @@ import { XIcon, GithubIcon, Loader2Icon } from "lucide-vue-next";
 
 defineProps<{
   open: boolean;
+  importing?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -12,30 +13,22 @@ const emit = defineEmits<{
 }>();
 
 const url = ref("");
-const isImporting = ref(false);
 const error = ref("");
 
-async function handleImport() {
+function handleImport() {
   const trimmedUrl = url.value.trim();
   if (!trimmedUrl) {
     error.value = "请输入仓库地址";
     return;
   }
 
-  // Basic validation
   if (!trimmedUrl.includes("github.com")) {
     error.value = "目前仅支持 GitHub 仓库";
     return;
   }
 
   error.value = "";
-  isImporting.value = true;
-  
-  try {
-    emit("import", trimmedUrl);
-  } finally {
-    isImporting.value = false;
-  }
+  emit("import", trimmedUrl);
 }
 
 function handleClose() {
@@ -103,11 +96,11 @@ function handleClose() {
             </button>
             <button
               class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-              :disabled="isImporting || !url.trim()"
+              :disabled="importing || !url.trim()"
               @click="handleImport"
             >
-              <Loader2Icon v-if="isImporting" class="size-4 animate-spin" />
-              <span>{{ isImporting ? "导入中..." : "导入" }}</span>
+              <Loader2Icon v-if="importing" class="size-4 animate-spin" />
+              <span>{{ importing ? "导入中..." : "导入" }}</span>
             </button>
           </div>
         </div>

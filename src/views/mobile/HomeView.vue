@@ -18,6 +18,7 @@ const activeTab = ref<"sessions" | "agents">("sessions");
 const showMenu = ref(false);
 const isCreating = ref(false);
 const showRemoteImportDialog = ref(false);
+const importing = ref(false);
 
 onMounted(() => {
   sessionStore.loadSessions();
@@ -41,14 +42,21 @@ async function handleCreateAgent() {
 }
 
 async function handleRemoteImport(url: string) {
+  if (importing.value) return;
+
   try {
+    importing.value = true;
+
     await agentStore.importAgentFromRemote(url);
+
+    importing.value = false;
     showRemoteImportDialog.value = false;
     showMenu.value = false;
     // addToast({ type: "success", message: "Agent 导入成功" });
   } catch (e) {
     console.error("Failed to import from remote:", e);
     addToast({ type: "error", message: `导入失败: ${e}` });
+    importing.value = false;
   }
 }
 
@@ -211,6 +219,7 @@ async function handleDeleteSession(id: string) {
 
     <RemoteImportDialog
       :open="showRemoteImportDialog"
+      :importing="importing"
       @close="showRemoteImportDialog = false"
       @import="handleRemoteImport"
     />

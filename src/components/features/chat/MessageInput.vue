@@ -3,8 +3,11 @@ import { ref, shallowRef, useTemplateRef, nextTick } from "vue";
 import { PaperclipIcon, SendIcon, XIcon } from "lucide-vue-next";
 import { cn } from "@/lib/utils";
 import { formatFileSize } from "@/lib/formatters";
+import { useDevice } from "@/composables/useDevice";
 import ModelSelector from "./ModelSelector.vue";
 import type { PendingAttachment } from "@/types";
+
+const { isMobile } = useDevice();
 
 const props = defineProps<{
   disabled?: boolean;
@@ -119,7 +122,12 @@ defineExpose({
             </div>
           </div>
           <button
-            class="absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full bg-muted text-muted-foreground opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:bg-destructive hover:text-destructive-foreground"
+            :class="
+              cn(
+                'absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full bg-muted text-muted-foreground shadow-sm transition-opacity hover:bg-destructive hover:text-destructive-foreground',
+                isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+              )
+            "
             @click="removeFile(i)"
           >
             <XIcon class="size-3" />

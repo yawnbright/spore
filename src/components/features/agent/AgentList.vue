@@ -51,13 +51,17 @@ async function handleCreateAgent() {
 }
 
 async function handleRemoteImport(url: string) {
+  if (importing.value) return;
+
   try {
+    importing.value = true;
     await agentStore.importAgentFromRemote(url);
     showRemoteImportDialog.value = false;
-    // addToast({ type: "success", message: "Agent 导入成功" });
   } catch (e) {
     console.error("Failed to import from remote:", e);
     addToast({ type: "error", message: `导入失败: ${e}` });
+  } finally {
+    importing.value = false;
   }
 }
 
@@ -156,6 +160,7 @@ onMounted(() => agentStore.loadAgents());
 
     <RemoteImportDialog
       :open="showRemoteImportDialog"
+      :importing="importing"
       @close="showRemoteImportDialog = false"
       @import="handleRemoteImport"
     />
